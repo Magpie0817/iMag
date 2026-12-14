@@ -1,0 +1,70 @@
+<Page
+    x:Class="iMag.Pages.DeviceTrustPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:helpers="using:iMag.Helpers"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d">
+
+    <!-- 设备已连接但还不能通信（未解锁 / 未信任 / 被拒绝）时的独立页面。
+         以前这段提示挂在「连接引导页」下方，用户在引导页里既看不到重点也很乱；
+         现在设备一旦被检测到就整页切走，页面只讲一件事：为什么连不上、下一步做什么。 -->
+    <!-- ★ Background 必须显式 Transparent：本页是整页覆盖（NavView 已收起），
+         只要根节点带了主题底色，窗口的透明度就完全透不出来 ——
+         用户看到的就是「到了请解锁 / 点信任这页以后，背景永远是黑的」。
+         页面里的卡片自己用 GateAcrylicBrush 画底，不需要在根上再铺一层。 -->
+    <ScrollViewer Background="Transparent"
+                  VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <Grid Margin="32,28,32,28" HorizontalAlignment="Center" MaxWidth="760">
+            <StackPanel Spacing="18">
+
+                <!-- 顶部：状态图标 + 标题 + 设备信息 -->
+                <StackPanel Spacing="8">
+                    <StackPanel Orientation="Horizontal" Spacing="14" VerticalAlignment="Center">
+                        <Border Width="46" Height="46" CornerRadius="23"
+                                Background="{ThemeResource GateAcrylicBrush}">
+                            <FontIcon x:Name="StateIcon" Glyph="&#xE72E;" FontSize="22"
+                                      HorizontalAlignment="Center" VerticalAlignment="Center"
+                                      Foreground="{ThemeResource AppAccentBrush}"/>
+                        </Border>
+                        <TextBlock x:Name="TitleText" Text="请解锁设备" helpers:Loc.Text="DeviceTrust.TitleText" FontSize="26" FontWeight="SemiBold"
+                                   VerticalAlignment="Center" TextWrapping="Wrap"/>
+                    </StackPanel>
+                    <TextBlock x:Name="DeviceText" Text="已检测到设备" helpers:Loc.Text="DeviceTrust.DeviceText" FontSize="13" Opacity="0.7"
+                               TextWrapping="Wrap"/>
+                </StackPanel>
+
+                <!-- 正文：一句结论 + 分步操作 -->
+                <Border Background="{ThemeResource GateAcrylicBrush}" CornerRadius="10" Padding="18">
+                    <StackPanel Spacing="14">
+                        <TextBlock x:Name="HintText" TextWrapping="Wrap" FontSize="14"/>
+
+                        <StackPanel x:Name="StepList" Spacing="10"/>
+
+                        <!-- 额外的、可执行的修复提醒（配对记录不可写等） -->
+                        <TextBlock x:Name="WarnText" Visibility="Collapsed"
+                                   Foreground="#E0A030" FontSize="12" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </Border>
+
+                <!-- 操作 -->
+                <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                    <Button x:Name="RetryButton" Content="重新检测" helpers:Loc.Text="DeviceTrust.RetryButton" Click="Retry_Click"
+                            Style="{StaticResource AccentButtonStyle}" Padding="18,7,18,7"/>
+                    <Button Content="查看解决方法" helpers:Loc.Text="DeviceTrust.Content.68153596" Click="Help_Click" Padding="14,7,14,7"/>
+                    <HyperlinkButton Content="先用精简模式查看设备信息" helpers:Loc.Text="DeviceTrust.Content.6b6cac51" Click="Limited_Click"
+                                     VerticalAlignment="Center" FontSize="12"/>
+                </StackPanel>
+
+                <TextBlock x:Name="AutoHintText"
+                           Text="自动检测设备状态。" helpers:Loc.Text="DeviceTrust.AutoHintText"
+                           FontSize="12" Opacity="0.6" TextWrapping="Wrap"/>
+
+                <!-- 判定依据（排障用；只在开发者模式下显示，见代码） -->
+                <TextBlock x:Name="DetailText" Visibility="Collapsed"
+                           FontSize="11" Opacity="0.5" TextWrapping="Wrap" IsTextSelectionEnabled="False"/>
+            </StackPanel>
+        </Grid>
+    </ScrollViewer>
+</Page>

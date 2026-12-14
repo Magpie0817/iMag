@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self' https://*.apple.com:* localhost 'unsafe-inline' 'unsafe-eval'; img-src 'self' data:; font-src *.apple.com data:;">
+    <meta name="viewport" content="initial-scale=1.0 maximum-scale=1.0" />
+    <meta name="description" content="Shield UI" />
+    <link rel="stylesheet" href="https://www.apple.com/wss/fonts?families=SF+Pro,v1|SF+Pro+Icons,v1" type="text/css" media="all">
+    <title>Shield | Error</title>
+    <style>
+        body {
+            font-family: SF Pro Display;
+            height: 100vh;
+            margin: 0;
+        }
+
+        #errorContainer {
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+        }
+
+        h1 {
+            font-size: 34px;
+            font-weight: 500;
+            font-style: normal;
+            margin-bottom: 35px;
+        }
+
+        .apple-logo {
+            width: 34px;
+            height: 34px;
+        }
+    </style>
+  </head>
+  <body>
+    <div id="errorContainer">
+        <h1>403 Forbidden</h1>
+        <svg class="apple-logo" version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 11.9971 15.3003">
+            <g>
+                <rect height="15.3003" opacity="0" width="11.9971" x="0" y="0"/>
+                <path d="M8.54736 3.50098C7.45605 3.50098 6.5625 4.16748 5.99121 4.16748C5.3833 4.16748 4.59229 3.50098 3.64014 3.50098C1.83105 3.50098 0 5.03906 0 7.85156C0 9.60938 0.673828 11.4624 1.51611 12.6562C2.23389 13.667 2.86377 14.48 3.77197 14.48C4.66553 14.48 5.06104 13.9014 6.17432 13.9014C7.30225 13.9014 7.55859 14.48 8.54736 14.48C9.52881 14.48 10.1807 13.5791 10.8032 12.6929C11.4917 11.6748 11.7847 10.686 11.792 10.6348C11.7334 10.6201 9.8584 9.85107 9.8584 7.70508C9.8584 5.84473 11.3306 5.00977 11.4185 4.94385C10.4443 3.54492 8.95752 3.50098 8.54736 3.50098ZM8.03467 2.31445C8.48145 1.77246 8.79639 1.03271 8.79639 0.285645C8.79639 0.183105 8.78906 0.0805664 8.77441 0C8.04199 0.0292969 7.16309 0.483398 6.64307 1.09863C6.22559 1.56738 5.84473 2.31445 5.84473 3.06152C5.84473 3.17871 5.8667 3.28857 5.87402 3.3252C5.91797 3.33252 5.99121 3.34717 6.07178 3.34717C6.72363 3.34717 7.54395 2.90771 8.03467 2.31445Z" fill="black" fill-opacity="0.85"/>
+            </g>
+        </svg>
+    </div>
+  </body>
+</html>
+

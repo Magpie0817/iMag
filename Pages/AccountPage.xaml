@@ -1,0 +1,186 @@
+<Page
+    x:Class="iMag.Pages.AccountPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:helpers="using:iMag.Helpers"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d"
+    NavigationCacheMode="Disabled">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- 可滚动内容区 -->
+        <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel x:Name="Root" Spacing="20" Padding="24,12" HorizontalAlignment="Stretch">
+
+                <!-- 返回 / 标题 / 搜索用户 / 好友 -->
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <Button Grid.Column="0" Click="Back_Click" Background="Transparent" Padding="8,4"
+                            VerticalAlignment="Center" ToolTipService.ToolTip="返回">
+                        <FontIcon FontFamily="Segoe MDL2 Assets" Glyph="&#xE72B;" FontSize="16"/>
+                    </Button>
+                    <TextBlock Grid.Column="1" Text="我的账户" helpers:Loc.Text="Account.Text.434dd098" FontSize="22" FontWeight="SemiBold"
+                               VerticalAlignment="Center" Margin="12,0,0,0"/>
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <Button Click="SearchUsers_Click" Padding="12,6" ToolTipService.ToolTip="搜索其他用户">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <FontIcon FontFamily="Segoe MDL2 Assets" Glyph="&#xE721;" FontSize="14"/>
+                                <TextBlock Text="搜索用户" helpers:Loc.Text="Account.Text.8b11aad5" FontSize="13"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Click="OpenFriends_Click" Padding="12,6" ToolTipService.ToolTip="好友 / 申请 / 通知">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <FontIcon FontFamily="Segoe MDL2 Assets" Glyph="&#xE716;" FontSize="14"/>
+                                <TextBlock Text="好友" helpers:Loc.Text="Account.Text.002e1ec2" FontSize="13"/>
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                </Grid>
+
+                <!-- 头像 + 用户名 + 用户 ID -->
+                <StackPanel Orientation="Horizontal" Spacing="18">
+                    <Border Width="72" Height="72" CornerRadius="36" Background="{ThemeResource AppAccentBrush}">
+                        <Grid>
+                            <FontIcon x:Name="AvatarFallback" FontFamily="Segoe MDL2 Assets" Glyph="&#xE77B;" FontSize="32"
+                                      Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            <Image x:Name="AvatarImage" Stretch="UniformToFill" Visibility="Collapsed"/>
+                        </Grid>
+                    </Border>
+                    <StackPanel VerticalAlignment="Center" Spacing="3">
+                          <StackPanel Orientation="Horizontal" Spacing="8">
+                              <TextBlock x:Name="NameText" Text="—" FontSize="21" FontWeight="SemiBold"/>
+                              <Border x:Name="TitleBadge" Visibility="Collapsed" CornerRadius="6"
+                                      BorderThickness="1" Padding="7,1" VerticalAlignment="Center">
+                                  <TextBlock x:Name="TitleText" FontSize="11"/>
+                              </Border>
+                              <HyperlinkButton Content="改名" helpers:Loc.Text="Account.Content.00342038" Click="EditName_Click" Padding="0" FontSize="12"
+                                              VerticalAlignment="Center"
+                                              ToolTipService.ToolTip="用户名可随时自行修改"/>
+                          </StackPanel>
+                          <TextBlock x:Name="IdText" Text="@—" FontSize="13" Foreground="Gray"
+                                     ToolTipService.ToolTip="用户 ID 用于登录与主页展示，注册后不可更改"/>
+                        <TextBlock x:Name="JoinedText" Text="" FontSize="12" Foreground="Gray"
+                                   ToolTipService.ToolTip="注册时间与已加入天数"/>
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <TextBlock x:Name="BioText" Text="还没有个人简介" helpers:Loc.Text="Account.BioText" FontSize="12" Foreground="Gray"
+                                       TextWrapping="Wrap" MaxWidth="560" VerticalAlignment="Center"/>
+                            <HyperlinkButton Content="编辑" helpers:Loc.Text="Account.Content.004197d3" Click="EditBio_Click" Padding="0" FontSize="12"/>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button Content="上传头像" helpers:Loc.Text="Account.Content.89e26099" Click="UploadAvatar_Click" Padding="10,3" FontSize="12"/>
+                            <Button Content="删除头像" helpers:Loc.Text="Account.Content.28b4c54f" Click="DeleteAvatar_Click" Padding="10,3" FontSize="12"/>
+                        </StackPanel>
+                    </StackPanel>
+                </StackPanel>
+
+                <!-- 等级 + 经验 -->
+                <StackPanel Spacing="8">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                            <TextBlock x:Name="LevelText" Text="等级 1" helpers:Loc.Text="Account.LevelText" FontSize="16" FontWeight="SemiBold"/>
+                            <TextBlock x:Name="ExpText" Text="0 EXP" Foreground="Gray" FontSize="12"
+                                       VerticalAlignment="Center"/>
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                            <Button Content="经验来源" helpers:Loc.Text="Account.Content.269c7480" Click="ShowBreakdown_Click" Padding="12,4" FontSize="12"/>
+                            <Button Content="排行榜" helpers:Loc.Text="Account.Content.1a58dea2" Click="ShowLeaderboard_Click" Padding="12,4" FontSize="12"/>
+                        </StackPanel>
+                    </Grid>
+
+                    <ProgressBar x:Name="LevelBar" Minimum="0" Maximum="100" Value="0" Height="6"/>
+                    <TextBlock x:Name="LevelHint" Text="" FontSize="12" Foreground="Gray"/>
+                </StackPanel>
+
+                <Border Height="1" Background="{ThemeResource CardStrokeColorDefaultBrush}"/>
+
+                <!-- 我的设备（纵向排列，可上下滑动；整栏可折叠） -->
+                <StackPanel Spacing="8">
+                    <Button x:Name="DevicesHeader" Click="ToggleDevices_Click"
+                            Background="Transparent" BorderThickness="0" Padding="0"
+                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                        <Grid>
+                            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                <FontIcon x:Name="DevicesChevron" FontFamily="Segoe MDL2 Assets"
+                                          Glyph="&#xE70D;" FontSize="10" Foreground="Gray"/>
+                                <TextBlock Text="我的设备" helpers:Loc.Text="Account.Text.434d0f30" FontSize="15" FontWeight="SemiBold"/>
+                                <TextBlock x:Name="DevicesCount" FontSize="12" Foreground="Gray"
+                                           VerticalAlignment="Center"/>
+                            </StackPanel>
+                            <TextBlock Text="连接满 3 次的设备会收藏在这里" helpers:Loc.Text="Account.Text.2fd4feb3" FontSize="12" Foreground="Gray"
+                                       HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                        </Grid>
+                    </Button>
+
+                    <StackPanel x:Name="DevicesBody" Spacing="8">
+                        <!-- 设备卡片：按可用宽度自适应列数、等分铺满整行。
+                             之前用 WrapGrid + 固定 188 宽卡片，宽度差一点放不下第 6 张时
+                             会被挤到第二行、右侧空出一大块；改成星号列 Grid 后不会再出现。 -->
+                        <Grid x:Name="DeviceGrid" ColumnSpacing="8" RowSpacing="8"
+                              HorizontalAlignment="Stretch" SizeChanged="DeviceGrid_SizeChanged"/>
+                        <TextBlock x:Name="NoDeviceText" Text="还没有连接满 3 次的设备。" helpers:Loc.Text="Account.NoDeviceText"
+                                   Foreground="Gray" FontSize="12" Visibility="Collapsed"/>
+                    </StackPanel>
+                </StackPanel>
+
+                <!-- 云验机记录（整栏可折叠） -->
+                <StackPanel Spacing="8">
+                    <Button x:Name="CloudHeader" Click="ToggleCloud_Click"
+                            Background="Transparent" BorderThickness="0" Padding="0"
+                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                        <Grid>
+                            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                <FontIcon x:Name="CloudChevron" FontFamily="Segoe MDL2 Assets"
+                                          Glyph="&#xE70D;" FontSize="10" Foreground="Gray"/>
+                                <TextBlock Text="云验机" helpers:Loc.Text="Account.Text.14e232f7" FontSize="15" FontWeight="SemiBold"/>
+                                <TextBlock x:Name="CloudCount" FontSize="12" Foreground="Gray"
+                                           VerticalAlignment="Center"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="8"
+                                        HorizontalAlignment="Right" VerticalAlignment="Center">
+                                <Button Content="打开工具" helpers:Loc.Text="Account.Content.45e533e7" Click="OpenCloudTool_Click" Padding="10,3" FontSize="12"/>
+                                <Button Content="刷新" helpers:Loc.Text="Account.Content.002a77d5" Click="RefreshCloud_Click" Padding="10,3" FontSize="12"/>
+                            </StackPanel>
+                        </Grid>
+                    </Button>
+
+                    <StackPanel x:Name="CloudBody" Spacing="8">
+                        <TextBlock x:Name="NoCloudText" Text="还没有上传过云验机记录。" helpers:Loc.Text="Account.NoCloudText"
+                                   Foreground="Gray" FontSize="12" Visibility="Collapsed"/>
+                        <StackPanel x:Name="CloudList" Spacing="8"/>
+                    </StackPanel>
+                </StackPanel>
+
+                <TextBlock x:Name="StatusText" Text="" Foreground="Gray" FontSize="12" TextWrapping="Wrap"
+                           Margin="0,0,0,12"/>
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- 固定底部操作栏：始终可见，便于点击（位于设备卡片上层） -->
+        <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="10"
+                    Padding="24,10"
+                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="0,1,0,0">
+            <Button Content="更改密码" helpers:Loc.Text="Account.Content.e64ea210" Click="ChangePassword_Click"/>
+            <Button Content="刷新" helpers:Loc.Text="Account.Content.002a77d5" Click="Refresh_Click"/>
+            <Button Content="退出登录" helpers:Loc.Text="Account.Content.615b8010" Click="SignOut_Click"/>
+        </StackPanel>
+    </Grid>
+</Page>

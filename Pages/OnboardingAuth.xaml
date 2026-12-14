@@ -1,0 +1,156 @@
+<UserControl
+    x:Class="iMag.Pages.OnboardingAuth"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:helpers="using:iMag.Helpers"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d">
+
+    <!-- 首次启动专用的登录 / 注册流程。
+         ★ 它整块盖在 StartupOverlay 里，宿主不显示 NavigationView，所以这里没有边栏、
+           没有账户主页、没有设置页 —— 只有登录、注册两个功能。
+         ★ 默认落在「注册」，底部给「已有账号，去登录」；登录或注册成功后切到「大功告成」页，
+           用户点「开始使用」才收起遮罩，之后才露出连接设备引导页（或已连接设备时的主界面）。 -->
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <Grid Padding="24,20">
+            <StackPanel MaxWidth="460" HorizontalAlignment="Center" VerticalAlignment="Center"
+                        Spacing="14">
+
+                <!-- ============ 注册（默认显示） ============ -->
+                <StackPanel x:Name="PanelRegister" Spacing="14">
+                    <StackPanel Spacing="8">
+                        <FontIcon Glyph="&#xE8FA;" FontSize="34"
+                                  Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                  HorizontalAlignment="Left"/>
+                        <TextBlock Text="注册 iMarth Passport" helpers:Loc.Text="OnboardingAuth.Text.fa3fe475" FontSize="27" FontWeight="SemiBold"/>
+                        <TextBlock TextWrapping="Wrap" FontSize="14"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                   Text="用户名可随时修改，用户 ID 注册后不可更改。" helpers:Loc.Text="OnboardingAuth.Text.0d891002"/>
+                    </StackPanel>
+
+                    <Border CornerRadius="12" Padding="18"
+                            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                        <StackPanel Spacing="10">
+                            <TextBox x:Name="RegUserBox" Header="用户 ID（注册后不可更改）" helpers:Loc.Text="OnboardingAuth.RegUserBox"
+                                     PlaceholderText="用于登录与主页 @ 显示，3–32 位字母/数字/_ . -" helpers:Loc.Placeholder="OnboardingAuth.RegUserBox_2"
+                                     KeyDown="RegisterBox_KeyDown"/>
+                            <TextBox x:Name="RegNameBox" Header="用户名（可随时修改）" helpers:Loc.Text="OnboardingAuth.RegNameBox"
+                                     PlaceholderText="别人看到的名字，最多 32 字" helpers:Loc.Placeholder="OnboardingAuth.RegNameBox_2"
+                                     KeyDown="RegisterBox_KeyDown"/>
+                            <TextBox x:Name="RegEmailBox" Header="邮箱（可选，用于找回密码）" helpers:Loc.Text="OnboardingAuth.RegEmailBox"
+                                     PlaceholderText="请输入邮箱" helpers:Loc.Placeholder="OnboardingAuth.RegEmailBox_2"
+                                     KeyDown="RegisterBox_KeyDown"/>
+                            <PasswordBox x:Name="RegPassBox" Header="密码" helpers:Loc.Text="OnboardingAuth.RegPassBox"
+                                         PlaceholderText="至少 8 位" helpers:Loc.Placeholder="OnboardingAuth.RegPassBox_2"
+                                         KeyDown="RegisterBox_KeyDown"/>
+                            <PasswordBox x:Name="RegConfirmBox" Header="确认密码" helpers:Loc.Text="OnboardingAuth.RegConfirmBox"
+                                         PlaceholderText="请再次输入密码" helpers:Loc.Placeholder="OnboardingAuth.RegConfirmBox_2"
+                                         KeyDown="RegisterBox_KeyDown"/>
+                            <Button x:Name="RegisterBtn" Content="注册" helpers:Loc.Text="OnboardingAuth.RegisterBtn" HorizontalAlignment="Stretch"
+                                    Margin="0,4,0,0" Style="{ThemeResource AccentButtonStyle}"
+                                    Click="Register_Click"/>
+                            <TextBlock x:Name="RegisterStatus" TextWrapping="Wrap" FontSize="12"
+                                       Visibility="Collapsed"/>
+                        </StackPanel>
+                    </Border>
+
+                    <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Center">
+                        <TextBlock Text="已经有账号了？" helpers:Loc.Text="OnboardingAuth.Text.d2e26e5a" FontSize="13" VerticalAlignment="Center"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                        <Button Content="去登录" helpers:Loc.Text="OnboardingAuth.Content.1629e2d9" Click="ShowLogin_Click"
+                                Style="{StaticResource InfoLinkButtonStyle}"/>
+                    </StackPanel>
+
+                    <TextBlock HorizontalAlignment="Center" TextWrapping="Wrap" FontSize="11"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}">
+                        <Run Text="注册即代表你同意 "/>
+                        <Hyperlink Click="Agreement_Click">用户协议</Hyperlink>
+                        <Run Text=" 和 "/>
+                        <Hyperlink Click="Privacy_Click">隐私政策</Hyperlink>
+                    </TextBlock>
+                </StackPanel>
+
+                <!-- ============ 登录 ============ -->
+                <StackPanel x:Name="PanelLogin" Spacing="14" Visibility="Collapsed">
+                    <StackPanel Spacing="8">
+                        <FontIcon Glyph="&#xE77B;" FontSize="36"
+                                  Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                  HorizontalAlignment="Left"/>
+                        <TextBlock Text="登录 iMarth Passport" helpers:Loc.Text="OnboardingAuth.Text.94f236f7" FontSize="27" FontWeight="SemiBold"/>
+                        <TextBlock TextWrapping="Wrap" FontSize="14"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                   Text="登录后可同步验机记录、添加好友。" helpers:Loc.Text="OnboardingAuth.Text.fe073351"/>
+                    </StackPanel>
+
+                    <Border CornerRadius="12" Padding="18"
+                            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                        <StackPanel Spacing="10">
+                            <TextBox x:Name="LoginUserBox" Header="邮箱 / 用户名 / 用户 ID" helpers:Loc.Text="OnboardingAuth.LoginUserBox"
+                                     PlaceholderText="请输入邮箱、用户名或用户 ID" helpers:Loc.Placeholder="OnboardingAuth.LoginUserBox_2"
+                                     KeyDown="LoginBox_KeyDown"/>
+                            <PasswordBox x:Name="LoginPassBox" Header="密码" helpers:Loc.Text="OnboardingAuth.LoginPassBox"
+                                         PlaceholderText="请输入密码" helpers:Loc.Placeholder="OnboardingAuth.LoginPassBox_2"
+                                         KeyDown="LoginBox_KeyDown"/>
+                            <Button x:Name="LoginBtn" Content="登录" helpers:Loc.Text="OnboardingAuth.LoginBtn" HorizontalAlignment="Stretch"
+                                    Margin="0,4,0,0" Style="{ThemeResource AccentButtonStyle}"
+                                    Click="Login_Click"/>
+                            <TextBlock x:Name="LoginStatus" TextWrapping="Wrap" FontSize="12"
+                                       Visibility="Collapsed"/>
+                        </StackPanel>
+                    </Border>
+
+                    <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Center">
+                        <TextBlock Text="还没有账号？" helpers:Loc.Text="OnboardingAuth.Text.e45eb146" FontSize="13" VerticalAlignment="Center"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                        <Button Content="立即注册" helpers:Loc.Text="OnboardingAuth.Content.8a417c38" Click="ShowRegister_Click"
+                                Style="{StaticResource InfoLinkButtonStyle}"/>
+                    </StackPanel>
+
+                    <TextBlock HorizontalAlignment="Center" TextWrapping="Wrap" FontSize="11"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}">
+                        <Run Text="登录即代表你同意 "/>
+                        <Hyperlink Click="Agreement_Click">用户协议</Hyperlink>
+                        <Run Text=" 和 "/>
+                        <Hyperlink Click="Privacy_Click">隐私政策</Hyperlink>
+                    </TextBlock>
+                </StackPanel>
+
+                <!-- ============ 大功告成 ============ -->
+                <StackPanel x:Name="PanelDone" Spacing="18" Visibility="Collapsed"
+                            HorizontalAlignment="Center" Margin="0,20,0,20">
+                    <!-- 对钩是两条 Line：动画把 X2/Y2 从起点推到终点，看起来就是「画」出来的。
+                         静态值先写成最终位置，动画失败时至少能显示完整的对钩。 -->
+                    <Grid Width="96" Height="96" HorizontalAlignment="Center">
+                        <Ellipse Width="96" Height="96"
+                                 Fill="{ThemeResource SystemFillColorSuccessBrush}" Opacity="0.12"/>
+                        <Line x:Name="CheckLeg1" X1="28" Y1="50" X2="42" Y2="64"
+                              Stroke="{ThemeResource SystemFillColorSuccessBrush}"
+                              StrokeThickness="6"
+                              StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                        <Line x:Name="CheckLeg2" X1="42" Y1="64" X2="70" Y2="34"
+                              Stroke="{ThemeResource SystemFillColorSuccessBrush}"
+                              StrokeThickness="6"
+                              StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                    </Grid>
+                    <TextBlock Text="大功告成！" helpers:Loc.Text="OnboardingAuth.Text.19684a67" FontSize="30" FontWeight="SemiBold"
+                               HorizontalAlignment="Center"/>
+                    <TextBlock x:Name="DoneText" TextWrapping="Wrap" FontSize="14"
+                               TextAlignment="Center" MaxWidth="380"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                    <Button x:Name="DoneBtn" Content="开始使用" helpers:Loc.Text="OnboardingAuth.DoneBtn" MinWidth="168"
+                            HorizontalAlignment="Center" Style="{ThemeResource AccentButtonStyle}"
+                            Click="Done_Click"/>
+                </StackPanel>
+
+                <!-- 共用：稍后再说（完成页隐藏） -->
+                <Button x:Name="SkipBtn" Content="先跳过，稍后再说" helpers:Loc.Text="OnboardingAuth.SkipBtn" Click="Skip_Click"
+                        Background="Transparent" BorderThickness="0" Padding="8,4"
+                        HorizontalAlignment="Center" FontSize="12"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+            </StackPanel>
+        </Grid>
+    </ScrollViewer>
+</UserControl>

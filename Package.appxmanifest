@@ -1,0 +1,97 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:mp="http://schemas.microsoft.com/appx/2014/phone/manifest"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10"
+  xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10"
+  IgnorableNamespaces="uap rescap uap10">
+
+  <Identity
+    Name="iMarth.iMag-iOS"
+    Publisher="CN=12B87086-68B7-4923-9990-7F9E8A8A77F9"
+    Version="1.0.8.0" />
+
+  <mp:PhoneIdentity PhoneProductId="51b42102-b824-44cb-927f-297e6924bd7e" PhonePublisherId="00000000-0000-0000-0000-000000000000"/>
+
+  <Properties>
+    <DisplayName>iMag-iOS设备管理工具</DisplayName>
+    <PublisherDisplayName>iMarth</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+  </Properties>
+
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Universal" MinVersion="10.0.17763.0" MaxVersionTested="10.0.22621.0" />
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.22621.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="x-generate"/>
+  </Resources>
+
+  <Applications>
+    <Application Id="App"
+      Executable="$targetnametoken$.exe"
+      EntryPoint="$targetentrypoint$">
+      <uap:VisualElements
+        DisplayName="iMag-iOS设备管理工具"
+        Description="iOS 设备信息与管理工具：设备信息、应用管理、工具箱等"
+        BackgroundColor="#1B1B1B"
+        Square150x150Logo="Assets\Square150x150Logo.png"
+        Square44x44Logo="Assets\Square44x44Logo.png">
+        <uap:DefaultTile Wide310x150Logo="Assets\Wide310x150Logo.png" />
+        <uap:SplashScreen Image="Assets\SplashScreen.png" />
+      </uap:VisualElements>
+
+      <!--
+        系统通知（Toast）注册信息。
+        打包应用必须声明这两段，AppNotificationManager.Register() 才能拿到
+        有效的通知激活器；缺了它 Show() 通常不报错，但通知不会出现在屏幕上，
+        点击也无法把窗口叫回前台。CLSID 一旦发布就不要再改。
+      -->
+      <Extensions>
+        <!-- imag://check?code=XXXXXX：云验机的分享链接。
+             注册协议后，浏览器里输入该地址即可唤起本应用并直接打出报告；
+             系统未唤起时用户仍可在「查看验机」里手动输入 6 位码。 -->
+        <uap:Extension Category="windows.protocol">
+          <uap:Protocol Name="imag">
+            <uap:DisplayName>iMag 验机报告</uap:DisplayName>
+          </uap:Protocol>
+        </uap:Extension>
+
+        <desktop:Extension Category="windows.toastNotificationActivation">
+          <desktop:ToastNotificationActivation ToastActivatorCLSID="9F1C4B2E-7A3D-4E58-9C61-2B8D5A0F37C4" />
+        </desktop:Extension>
+        <com:Extension Category="windows.comServer">
+          <com:ComServer>
+            <com:ExeServer Executable="$targetnametoken$.exe" Arguments="-ToastActivated" DisplayName="iMag-iOS设备管理工具">
+              <com:Class Id="9F1C4B2E-7A3D-4E58-9C61-2B8D5A0F37C4" DisplayName="iMag 通知" />
+            </com:ExeServer>
+          </com:ComServer>
+        </com:Extension>
+
+        <!--
+          USB 驱动准备：打包应用默认不允许启动提权子进程，
+          缺了 allowElevation 能力 Process.Start(Verb=runas) 会直接返回拒绝访问。
+          SSH ramdisk 需要把 DFU/Recovery 设备切到随包的 WinUSB 驱动上，
+          这一步必须管理员，用户只会看到一次 UAC。
+
+          注意：allowElevation 是「受限能力」，写在 Capabilities 里，
+          不是 Extension —— 写成 uap10:Extension Category="windows.allowElevation"
+          会在部署时报 0xC00CE169 清单校验失败。
+        -->
+      </Extensions>
+    </Application>
+  </Applications>
+
+  <Capabilities>
+    <!-- 联网能力：设备配置同步、检查更新、验机上传等功能都需要访问互联网；
+         缺少此能力时，打包后的程序会被系统禁止出站网络（功能直接失效）。 -->
+    <Capability Name="internetClient" />
+    <rescap:Capability Name="runFullTrust" />
+    <rescap:Capability Name="allowElevation" />
+  </Capabilities>
+</Package>

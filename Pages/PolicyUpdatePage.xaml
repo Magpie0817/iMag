@@ -1,0 +1,85 @@
+<UserControl
+    x:Class="iMag.Pages.PolicyUpdatePage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:helpers="using:iMag.Helpers"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d">
+
+    <!-- 政策更新确认页（2026-11-08）：
+         和首次安装的同意页同一套结构 —— 整页盖住窗口，必须勾选并点「同意并继续」，
+         否则退出应用。宿主是 MainWindow 的 StartupOverlay，所以这里不是 ContentDialog。
+         确认之前 DevicePolling / 消息轮询 / 启动远程任务全部暂停（PolicyConsent.Blocking）。 -->
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <Grid Padding="24,20">
+            <StackPanel x:Name="Root" MaxWidth="560" HorizontalAlignment="Center"
+                        VerticalAlignment="Center" Spacing="16">
+
+                <StackPanel Spacing="10">
+                    <FontIcon Glyph="&#xE72E;" FontSize="34"
+                              Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                              HorizontalAlignment="Left"/>
+                    <TextBlock Text="隐私政策与用户协议已更新" helpers:Loc.Text="PolicyUpdate.Text.a1ca25aa" FontSize="27" FontWeight="SemiBold"
+                               TextWrapping="Wrap"/>
+                    <TextBlock x:Name="VersionText" FontSize="13" TextWrapping="Wrap"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                    <TextBlock TextWrapping="Wrap" FontSize="14"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                               Text="请重新阅读并确认更新后的条款。" helpers:Loc.Text="PolicyUpdate.Text.d3f4d73f"/>
+                </StackPanel>
+
+                <Border CornerRadius="12" Padding="18"
+                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                    <StackPanel Spacing="10">
+                        <TextBlock Text="这次改了什么" helpers:Loc.Text="PolicyUpdate.Text.3cbb6aad" FontWeight="SemiBold"/>
+
+                        <!-- 内置版本的更新说明（用户协议 + 隐私政策各一条） -->
+                        <StackPanel x:Name="ChangeList" Spacing="8">
+                            <StackPanel Spacing="3">
+                                <TextBlock Text="《用户协议》新增&quot;网络安全与法律责任&quot;章节" helpers:Loc.Text="PolicyUpdate.Text.e5e5b273" FontSize="13"
+                                           FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                <TextBlock FontSize="13" TextWrapping="Wrap"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                           Text="明确禁止对 iMag 客户端、iMarth Passport 账号服务及其接口实施黑客行为，包括未授权访问、探测漏洞、绕过登录或权限校验、注入篡改、拒绝服务、批量爬取等。违反者将被立即停止服务、封禁账号，并依法追究法律责任。" helpers:Loc.Text="PolicyUpdate.Text.56c3511f"/>
+                            </StackPanel>
+                            <StackPanel Spacing="3">
+                                <TextBlock Text="《隐私政策》补充数据管理、越狱检测与私信已读" helpers:Loc.Text="PolicyUpdate.Text.8f32d6ec" FontSize="13"
+                                           FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                <TextBlock FontSize="13" TextWrapping="Wrap"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                           Text="照片、视频、通讯录与书签只在你主动使用数据管理时于本机读取和展示，不会上传；越狱检测结果只在本机展示；私信会记录已读 / 未读状态并展示给发送方。" helpers:Loc.Text="PolicyUpdate.Text.36990de3"/>
+                            </StackPanel>
+                        </StackPanel>
+
+                        <!-- 服务器下发了比内置版本更新的正文时，这里没有对应文案，只提示去完整条款看 -->
+                        <TextBlock x:Name="GenericHint" Visibility="Collapsed" TextWrapping="Wrap" FontSize="13"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                   Text="具体改动请查看下方完整条款。" helpers:Loc.Text="PolicyUpdate.GenericHint"/>
+
+                        <TextBlock TextWrapping="Wrap" FontSize="13" Margin="0,4,0,0">
+                            <Run Text="完整条款："/>
+                            <Hyperlink Click="Agreement_Click">《用户协议》</Hyperlink>
+                            <Run Text=" "/>
+                            <Hyperlink Click="Privacy_Click">《隐私政策》</Hyperlink>
+                        </TextBlock>
+                    </StackPanel>
+                </Border>
+
+                <CheckBox x:Name="AgreeCheck" Checked="AgreeCheck_Changed" Unchecked="AgreeCheck_Changed"
+                          Content="我已阅读并同意更新后的《用户协议》和《隐私政策》" helpers:Loc.Text="PolicyUpdate.AgreeCheck"/>
+
+                <StackPanel Orientation="Horizontal" Spacing="12">
+                    <Button x:Name="AgreeBtn" Content="同意并继续" helpers:Loc.Text="PolicyUpdate.AgreeBtn" MinWidth="132" IsEnabled="False"
+                            Style="{ThemeResource AccentButtonStyle}" Click="Agree_Click"/>
+                    <Button Content="不同意并退出" helpers:Loc.Text="PolicyUpdate.Content.819c7bd8" MinWidth="132" Click="Decline_Click"/>
+                </StackPanel>
+
+                <TextBlock TextWrapping="Wrap" FontSize="11"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                           Text="选择&quot;不同意并退出&quot;将关闭 iMag。" helpers:Loc.Text="PolicyUpdate.Text.17a99f18"/>
+            </StackPanel>
+        </Grid>
+    </ScrollViewer>
+</UserControl>

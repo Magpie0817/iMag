@@ -1,0 +1,52 @@
+<Page
+    x:Class="iMag.Pages.RegisterPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:helpers="using:iMag.Helpers"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d"
+    NavigationCacheMode="Disabled">
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <Grid Margin="24,16" MaxWidth="460" HorizontalAlignment="Center" RowSpacing="14">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <!-- 顶栏：返回 + 标题 -->
+            <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="12" Margin="0,0,0,6">
+                <Button x:Name="BackButton" Click="BackButton_Click" Background="Transparent"
+                        BorderThickness="0" ToolTipService.ToolTip="返回">
+                    <FontIcon Glyph="&#xE72B;"/>
+                </Button>
+                <TextBlock Text="注册 iMarth Passport" helpers:Loc.Text="Register.Text.fa3fe475" FontSize="26" FontWeight="SemiBold" VerticalAlignment="Center"/>
+            </StackPanel>
+
+            <!-- 注册表单：用户名（自助可改）与用户 ID（注册后锁定）分开 -->
+            <StackPanel Grid.Row="1" Spacing="12" Margin="0,8,0,0">
+                <TextBox x:Name="NameBox" Header="用户名（可随时修改）" helpers:Loc.Text="Register.NameBox"
+                         PlaceholderText="别人看到的名字，最多 32 字" helpers:Loc.Placeholder="Register.NameBox_2" MaxLength="32"
+                         KeyDown="Input_KeyDown"/>
+                <TextBox x:Name="UserBox" Header="用户 ID（注册后不可自行更改）" helpers:Loc.Text="Register.UserBox"
+                         PlaceholderText="用于登录与主页 @ 显示，3–32 位字母/数字/_ . -" helpers:Loc.Placeholder="Register.UserBox_2" MaxLength="32"
+                         KeyDown="Input_KeyDown"/>
+                <TextBox x:Name="EmailBox" Header="邮箱" helpers:Loc.Text="Register.EmailBox" PlaceholderText="请输入邮箱" helpers:Loc.Placeholder="Register.EmailBox_2"
+                         KeyDown="Input_KeyDown"/>
+                <PasswordBox x:Name="PassBox" Header="密码" helpers:Loc.Text="Register.PassBox" PlaceholderText="请输入密码" helpers:Loc.Placeholder="Register.PassBox_2"
+                             KeyDown="Input_KeyDown"/>
+                <PasswordBox x:Name="ConfirmBox" Header="确认密码" helpers:Loc.Text="Register.ConfirmBox" PlaceholderText="请再次输入密码" helpers:Loc.Placeholder="Register.ConfirmBox_2"
+                             KeyDown="Input_KeyDown"/>
+                <Button x:Name="RegisterButton" Content="注册" helpers:Loc.Text="Register.RegisterButton" MinWidth="120" Margin="0,4,0,0"
+                        Style="{ThemeResource AccentButtonStyle}" Click="RegisterButton_Click"/>
+            </StackPanel>
+
+            <TextBlock Grid.Row="2" x:Name="StatusText"
+                       Text="用户名可随时修改，用户 ID 注册后不可更改。" helpers:Loc.Text="Register.StatusText"
+                       Foreground="Gray" TextWrapping="Wrap" TextAlignment="Center"
+                       HorizontalAlignment="Center" Margin="0,4,0,0" FontSize="12"/>
+        </Grid>
+    </ScrollViewer>
+</Page>

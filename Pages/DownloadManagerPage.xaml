@@ -1,0 +1,135 @@
+<Page
+    x:Class="iMag.Pages.DownloadManagerPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:helpers="using:iMag.Helpers"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d"
+    NavigationCacheMode="Required">
+
+    <Grid x:Name="RootPanel" Padding="12" Background="Transparent" RowSpacing="8">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- 顶部操作条 -->
+        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <Button Content="全部暂停" helpers:Loc.Text="DownloadManager.Content.0ea42702" Click="PauseAll_Click"/>
+            <Button Content="全部继续" helpers:Loc.Text="DownloadManager.Content.0eb0d142" Click="ResumeAll_Click"/>
+            <Button Content="清空已结束" helpers:Loc.Text="DownloadManager.Content.be4b284d" Click="ClearFinished_Click"/>
+            <Button Content="打开固件文件夹" helpers:Loc.Text="DownloadManager.Content.7c8efc41" Click="OpenFolder_Click"/>
+            <TextBlock x:Name="SummaryText" VerticalAlignment="Center" Margin="12,0,0,0"
+                       Foreground="Gray" FontSize="12"/>
+        </StackPanel>
+
+        <!-- 已签名的 IPA：签名工具完成后自动出现在这里，右侧直接安装 -->
+        <StackPanel x:Name="SignedSection" Grid.Row="1" Spacing="6" Visibility="Collapsed">
+            <Grid ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <FontIcon Glyph="&#xE8AC;" FontSize="14" VerticalAlignment="Center"
+                          Foreground="{ThemeResource AccentFillColorDefaultBrush}"/>
+                <TextBlock Grid.Column="1" Text="已签名的 IPA" helpers:Loc.Text="DownloadManager.Text.27af63f1" FontWeight="SemiBold" FontSize="13"
+                           VerticalAlignment="Center"/>
+                <Button Grid.Column="2" Content="清空记录" helpers:Loc.Text="DownloadManager.Content.de5e34b6" Click="ClearSigned_Click" FontSize="11" Padding="8,2"/>
+            </Grid>
+
+            <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1"
+                    CornerRadius="8" Padding="4">
+                <ListView x:Name="SignedList" MaxHeight="220" SelectionMode="None">
+                    <ListView.ItemContainerStyle>
+                        <Style TargetType="ListViewItem">
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                            <Setter Property="Padding" Value="8,6"/>
+                        </Style>
+                    </ListView.ItemContainerStyle>
+                    <ListView.ItemTemplate>
+                        <DataTemplate>
+                            <Grid ColumnSpacing="10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+
+                                <StackPanel Grid.Column="0" Spacing="3">
+                                    <TextBlock Text="{Binding AppName}" TextTrimming="CharacterEllipsis" FontSize="13"/>
+                                    <TextBlock Text="{Binding Subtitle}" FontSize="11" Foreground="Gray"
+                                               TextTrimming="CharacterEllipsis"/>
+                                    <ProgressBar Minimum="0" Maximum="1" Value="{Binding Progress}" Height="3"
+                                                 Visibility="{Binding ProgressVisibility}"/>
+                                    <StackPanel Orientation="Horizontal" Spacing="10">
+                                        <TextBlock Text="{Binding StateText}" FontSize="11"
+                                                   Foreground="{Binding StateBrush}"/>
+                                        <TextBlock Text="{Binding CertText}" FontSize="11" Foreground="Gray"
+                                                   TextTrimming="CharacterEllipsis" MaxWidth="320"/>
+                                    </StackPanel>
+                                </StackPanel>
+
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6"
+                                            VerticalAlignment="Center">
+                                    <Button Content="打开位置" helpers:Loc.Text="DownloadManager.Content.45ddea16" Click="OpenSignedLocation_Click" FontSize="12"
+                                            Padding="10,4"/>
+                                    <Button Content="{Binding ButtonText}" Click="InstallSigned_Click"
+                                            IsEnabled="{Binding CanInstall}" FontSize="12" Padding="12,4"
+                                            Style="{ThemeResource AccentButtonStyle}"/>
+                                </StackPanel>
+                            </Grid>
+                        </DataTemplate>
+                    </ListView.ItemTemplate>
+                </ListView>
+            </Border>
+        </StackPanel>
+
+        <!-- 下载任务列表 -->
+        <Grid Grid.Row="2">
+            <ListView x:Name="TaskList" SelectionMode="None">
+                <ListView.ItemContainerStyle>
+                    <Style TargetType="ListViewItem">
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                        <Setter Property="Padding" Value="8,8"/>
+                    </Style>
+                </ListView.ItemContainerStyle>
+                <ListView.ItemTemplate>
+                    <DataTemplate>
+                        <Grid ColumnSpacing="12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+
+                            <StackPanel Grid.Column="0" Spacing="5">
+                                <TextBlock Text="{Binding FileName}" TextTrimming="CharacterEllipsis"/>
+                                <ProgressBar Minimum="0" Maximum="1" Value="{Binding Progress}" Height="4"/>
+                                <StackPanel Orientation="Horizontal" Spacing="14">
+                                    <TextBlock Text="{Binding ProgressText}" FontSize="11" Foreground="Gray" MinWidth="52"/>
+                                    <TextBlock Text="{Binding SizeText}" FontSize="11" Foreground="Gray" MinWidth="70"/>
+                                    <TextBlock Text="{Binding SpeedText}" FontSize="11" Foreground="Gray" MinWidth="80"/>
+                                    <TextBlock Text="{Binding StateText}" FontSize="11" Foreground="{Binding StatusBrush}"/>
+                                </StackPanel>
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6"
+                                        VerticalAlignment="Center">
+                                <Button Content="{Binding PauseText}" Click="PauseResume_Click" MinWidth="64"/>
+                                <Button Content="停止" helpers:Loc.Text="DownloadManager.Content.00298a76" Click="Stop_Click" MinWidth="64"
+                                        IsEnabled="{Binding CanStop}"/>
+                            </StackPanel>
+                        </Grid>
+                    </DataTemplate>
+                </ListView.ItemTemplate>
+            </ListView>
+
+            <TextBlock x:Name="EmptyHint"
+                       Text="还没有下载任务。" helpers:Loc.Text="DownloadManager.EmptyHint"
+                       HorizontalAlignment="Center" VerticalAlignment="Center"
+                       TextAlignment="Center" Foreground="Gray" TextWrapping="Wrap" Margin="24"/>
+        </Grid>
+    </Grid>
+</Page>

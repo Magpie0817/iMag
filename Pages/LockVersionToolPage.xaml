@@ -1,0 +1,40 @@
+<Page
+    x:Class="iMag.Pages.LockVersionToolPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:iMag.Pages"
+    xmlns:helpers="using:iMag.Helpers"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d"
+    NavigationCacheMode="Required">
+
+    <Grid x:Name="RootPanel" Padding="12" Background="Transparent">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Spacing="14" HorizontalAlignment="Stretch">
+
+                <!-- 顶栏：返回 + 标题 + 重新读取 -->
+                <Grid ColumnSpacing="10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <Button x:Name="BackBtn" Click="Back_Click" Width="44" Height="36" ToolTipService.ToolTip="返回工具箱">
+                        <FontIcon Glyph="&#xE72B;"/>
+                    </Button>
+                    <TextBlock Grid.Column="1" Text="读屏锁版本" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                    <Button Grid.Column="2" x:Name="RefreshBtn" Content="重新读取" Click="Refresh_Click"/>
+                </Grid>
+
+                <TextBlock x:Name="StatusText" Text="正在检测 SSH 连接…" FontSize="13" TextWrapping="Wrap"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+
+                <TextBlock x:Name="ResultText" Text="" FontSize="24" FontWeight="SemiBold" TextWrapping="Wrap"
+                           IsTextSelectionEnabled="True"/>
+
+                <ProgressBar x:Name="Bar" IsIndeterminate="True" Visibility="Collapsed"/>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</Page>

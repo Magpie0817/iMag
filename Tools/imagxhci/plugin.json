@@ -1,0 +1,8 @@
+{
+  "id": "imagxhci",
+  "name": "imagxhci",
+  "author": "iMag",
+  "version": "2026-12-08",
+  "source": "内置",
+  "description": "xHCI 控制器接管驱动（A6 / A6X checkm8 漏洞利用用）"
+}

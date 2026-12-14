@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    iMag 的 USB 驱动准备工具。编译产物放在 Tools\ramdisk\drv\，随 MSIX 一起分发。
+    只依赖 .NET 8 运行时（iMag 本身也是 framework-dependent，用户机器上必然有）。
+
+    编译：dotnet build Tools\DfuHelper\DfuHelper.csproj -c Release -o Tools\ramdisk\drv
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <PlatformTarget>x64</PlatformTarget>
+    <Platforms>x64</Platforms>
+    <AssemblyName>DfuHelper</AssemblyName>
+    <RootNamespace>DfuHelper</RootNamespace>
+    <SelfContained>false</SelfContained>
+    <DebugType>none</DebugType>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+</Project>

@@ -1,0 +1,331 @@
+<Page
+    x:Class="iMag.Pages.JailbreakPluginPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:helpers="using:iMag.Helpers"
+    xmlns:services="using:iMag.Services"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d"
+    Background="Transparent">
+
+    <Page.Resources>
+        <!-- 已安装插件：名称 / 包名 / 版本 / 体积 / 状态 -->
+        <DataTemplate x:Key="PluginTemplate" x:DataType="services:InstalledPlugin">
+            <Grid ColumnSpacing="10" Padding="2,5" ToolTipService.ToolTip="{x:Bind Description}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="210"/>
+                    <ColumnDefinition Width="110"/>
+                    <ColumnDefinition Width="82"/>
+                    <ColumnDefinition Width="70"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="0" Text="{x:Bind DisplayName}" FontSize="13"
+                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="1" Text="{x:Bind Package}" FontSize="12" Opacity="0.75"
+                           FontFamily="Consolas" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="2" Text="{x:Bind Version}" FontSize="12" Opacity="0.75"
+                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="3" Text="{x:Bind SizeText}" FontSize="12" Opacity="0.75"
+                           VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="4" Text="{x:Bind StateText}" FontSize="12" Opacity="0.75"
+                           VerticalAlignment="Center"/>
+            </Grid>
+        </DataTemplate>
+
+        <!-- 暂存目录里的 deb -->
+        <DataTemplate x:Key="DebTemplate" x:DataType="services:DeviceFileEntry">
+            <Grid ColumnSpacing="10" Padding="2,4">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="90"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="0" Text="{x:Bind Name}" FontSize="13"
+                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="1" Text="{x:Bind SizeText}" FontSize="12" Opacity="0.75"
+                           VerticalAlignment="Center"/>
+            </Grid>
+        </DataTemplate>
+
+        <!-- 安装记录：时间 / 操作 / 包名 / 版本 / 来源 -->
+        <DataTemplate x:Key="RecordTemplate" x:DataType="services:InstallRecord">
+            <Grid ColumnSpacing="10" Padding="2,4">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="150"/>
+                    <ColumnDefinition Width="60"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="150"/>
+                    <ColumnDefinition Width="64"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="0" Text="{x:Bind TimeText}" FontSize="12" Opacity="0.75"
+                           FontFamily="Consolas" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="1" Text="{x:Bind Action}" FontSize="12" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="2" Text="{x:Bind Package}" FontSize="13"
+                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="3" Text="{x:Bind Version}" FontSize="12" Opacity="0.75"
+                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="4" Text="{x:Bind Source}" FontSize="12" Opacity="0.75"
+                           VerticalAlignment="Center"/>
+            </Grid>
+        </DataTemplate>
+    </Page.Resources>
+
+    <Grid x:Name="RootPanel" Background="Transparent">
+        <Grid Padding="12" RowSpacing="10">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <!-- 顶栏：返回 + 标题 + 通道说明 + 刷新 -->
+            <Grid Grid.Row="0" ColumnSpacing="10">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <Button x:Name="BackBtn" Click="Back_Click" Width="44" Height="36" ToolTipService.ToolTip="返回">
+                    <FontIcon Glyph="&#xE72B;"/>
+                </Button>
+
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                    <TextBlock Text="越狱插件管理" helpers:Loc.Text="JailbreakPlugin.Text.898b3174" FontSize="20" FontWeight="Bold"/>
+                    <TextBlock x:Name="ChannelText" FontSize="11" Opacity="0.75"
+                               TextTrimming="CharacterEllipsis" Text="正在准备…" helpers:Loc.Text="JailbreakPlugin.ChannelText"/>
+                </StackPanel>
+
+                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <ProgressRing x:Name="BusyRing" IsActive="False" Width="18" Height="18"/>
+                    <Button x:Name="RefreshBtn" Content="刷新" helpers:Loc.Text="JailbreakPlugin.RefreshBtn" Click="Refresh_Click"/>
+                </StackPanel>
+            </Grid>
+
+            <!-- 分栏：已安装 / 安装插件 / 安装记录 -->
+            <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="4">
+                <Button x:Name="TabInstalled" Content="已安装插件" helpers:Loc.Text="JailbreakPlugin.TabInstalled" Click="Section_Click" Tag="installed"
+                        Background="Transparent" BorderThickness="0" Padding="10,4,10,4" FontSize="13"/>
+                <Button x:Name="TabInstall" Content="安装插件" helpers:Loc.Text="JailbreakPlugin.TabInstall" Click="Section_Click" Tag="install"
+                        Background="Transparent" BorderThickness="0" Padding="10,4,10,4" FontSize="13"/>
+                <Button x:Name="TabHistory" Content="安装记录" helpers:Loc.Text="JailbreakPlugin.TabHistory" Click="Section_Click" Tag="history"
+                        Background="Transparent" BorderThickness="0" Padding="10,4,10,4" FontSize="13"/>
+                <TextBlock x:Name="SectionHint" FontSize="11" Opacity="0.6" VerticalAlignment="Center"
+                           Margin="10,0,0,0"/>
+            </StackPanel>
+
+            <!-- ================= 已安装插件 ================= -->
+            <Grid x:Name="InstalledPanel" Grid.Row="2" RowSpacing="8">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <Grid Grid.Row="0" ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <TextBox x:Name="SearchBox" PlaceholderText="搜索名称 / 包名 / 说明" helpers:Loc.Placeholder="JailbreakPlugin.SearchBox"
+                             TextChanged="SearchBox_TextChanged" MaxWidth="320" HorizontalAlignment="Left"/>
+
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <TextBlock x:Name="InstalledStatus" FontSize="11" Opacity="0.7"
+                                   VerticalAlignment="Center" MaxWidth="320"
+                                   TextTrimming="CharacterEllipsis" Visibility="Collapsed"/>
+                        <Button Content="卸载所选" helpers:Loc.Text="JailbreakPlugin.Content.55033ad6" Click="Uninstall_Click" Padding="12,5,12,5"/>
+                        <Button Content="重启桌面" helpers:Loc.Text="JailbreakPlugin.Content.9fae290c" Click="Respring_Click" Padding="12,5,12,5"
+                                ToolTipService.ToolTip="卸载或安装后让 SpringBoard 重新加载（respring）"/>
+                    </StackPanel>
+                </Grid>
+
+                <Grid Grid.Row="1">
+                    <Grid RowSpacing="0">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+
+                        <Grid Grid.Row="0" ColumnSpacing="10" Padding="10,0,10,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="210"/>
+                                <ColumnDefinition Width="110"/>
+                                <ColumnDefinition Width="82"/>
+                                <ColumnDefinition Width="70"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="名称" helpers:Loc.Text="JailbreakPlugin.Text.002b7c97" FontSize="11" Opacity="0.6"/>
+                            <TextBlock Grid.Column="1" Text="包名" helpers:Loc.Text="JailbreakPlugin.Text.002acf9c" FontSize="11" Opacity="0.6"/>
+                            <TextBlock Grid.Column="2" Text="版本" helpers:Loc.Text="JailbreakPlugin.Text.003ae204" FontSize="11" Opacity="0.6"/>
+                            <TextBlock Grid.Column="3" Text="体积" helpers:Loc.Text="JailbreakPlugin.Text.00291168" FontSize="11" Opacity="0.6"/>
+                            <TextBlock Grid.Column="4" Text="状态" helpers:Loc.Text="JailbreakPlugin.Text.003b1323" FontSize="11" Opacity="0.6"/>
+                        </Grid>
+
+                        <ListView x:Name="PluginList" Grid.Row="1"
+                                  ItemTemplate="{StaticResource PluginTemplate}"
+                                  SelectionMode="Extended"
+                                  IsItemClickEnabled="False"/>
+                    </Grid>
+
+                    <TextBlock x:Name="InstalledEmpty" Visibility="Collapsed" TextWrapping="Wrap"
+                               TextAlignment="Center" HorizontalAlignment="Center" VerticalAlignment="Center"
+                               MaxWidth="520" Opacity="0.8" Margin="20"/>
+                </Grid>
+            </Grid>
+
+            <!-- ================= 安装插件 ================= -->
+            <ScrollViewer x:Name="InstallPanel" Grid.Row="2" Visibility="Collapsed"
+                          VerticalScrollBarVisibility="Auto">
+                <StackPanel Spacing="10" MaxWidth="980" HorizontalAlignment="Left">
+
+                    <TextBlock x:Name="SshHint" FontSize="12"
+                               Foreground="{ThemeResource SystemFillColorCautionBrush}" TextWrapping="Wrap"
+                               Visibility="Collapsed"/>
+
+                    <Border CornerRadius="8" Padding="12"
+                            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                        <StackPanel Spacing="8">
+                            <TextBlock Text="本机的 .deb" helpers:Loc.Text="JailbreakPlugin.Text.25e615e9" FontSize="13" FontWeight="SemiBold"/>
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button Content="选择 .deb 文件" helpers:Loc.Text="JailbreakPlugin.Content.397820c4" Click="PickDeb_Click" Padding="12,5,12,5"/>
+                                <TextBlock x:Name="DebPickText" VerticalAlignment="Center" FontSize="12"
+                                           Opacity="0.75" TextTrimming="CharacterEllipsis"
+                                           Text="还没有选择文件" helpers:Loc.Text="JailbreakPlugin.DebPickText"/>
+                            </StackPanel>
+
+                            <Border x:Name="DebInfoBox" Visibility="Collapsed" CornerRadius="6" Padding="10"
+                                    Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}">
+                                <StackPanel Spacing="4">
+                                    <TextBlock x:Name="DebInfoTitle" FontSize="13" FontWeight="SemiBold"
+                                               TextWrapping="Wrap"/>
+                                    <TextBlock x:Name="DebInfoMeta" FontSize="12" Opacity="0.75"
+                                               TextWrapping="Wrap"/>
+                                    <TextBlock x:Name="DebInfoDesc" FontSize="12" Opacity="0.7"
+                                               TextWrapping="Wrap" MaxHeight="110"/>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+
+                    <Border CornerRadius="8" Padding="12"
+                            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                        <StackPanel Spacing="8">
+                            <TextBlock Text="设备上的暂存目录" helpers:Loc.Text="JailbreakPlugin.Text.3b9e2d48" FontSize="13" FontWeight="SemiBold"/>
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBox x:Name="DebDirBox" FontFamily="Consolas" FontSize="12"/>
+                                <Button Grid.Column="1" Content="保存" helpers:Loc.Text="JailbreakPlugin.Content.0029396f" Click="SaveDebDir_Click" Padding="12,5,12,5"/>
+                                <Button Grid.Column="2" Content="恢复默认" helpers:Loc.Text="JailbreakPlugin.Content.01df31f7" Click="ResetDebDir_Click" Padding="12,5,12,5"/>
+                            </Grid>
+                            <TextBlock FontSize="11" Opacity="0.6" TextWrapping="Wrap"
+                                       Text="deb 会先上传到这个目录，再由设备上的 dpkg 安装。默认在媒体区，没有根域的设备也能写。" helpers:Loc.Text="JailbreakPlugin.Text.b737edb3"/>
+                        </StackPanel>
+                    </Border>
+
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button x:Name="InstallBtn" Content="上传并安装" helpers:Loc.Text="JailbreakPlugin.InstallBtn" Click="Install_Click" Padding="14,6,14,6"/>
+                        <Button Content="重启桌面" helpers:Loc.Text="JailbreakPlugin.Content.9fae290c" Click="Respring_Click" Padding="12,6,12,6"/>
+                        <TextBlock x:Name="InstallStatus" VerticalAlignment="Center" FontSize="12"
+                                   Opacity="0.75" TextTrimming="CharacterEllipsis" MaxWidth="420"/>
+                    </StackPanel>
+
+                    <Border CornerRadius="8" Padding="10" Visibility="Collapsed" x:Name="InstallLogBox"
+                            Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
+                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                        <ScrollViewer MaxHeight="180" VerticalScrollBarVisibility="Auto"
+                                      HorizontalScrollBarVisibility="Auto">
+                            <TextBlock x:Name="InstallLog" FontFamily="Consolas" FontSize="11"
+                                       TextWrapping="NoWrap" IsTextSelectionEnabled="True"/>
+                        </ScrollViewer>
+                    </Border>
+
+                    <Border CornerRadius="8" Padding="12"
+                            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                        <StackPanel Spacing="8">
+                            <Grid>
+                                <TextBlock Text="暂存目录里已有的 deb" helpers:Loc.Text="JailbreakPlugin.Text.0303bfb7" FontSize="13" FontWeight="SemiBold"/>
+                                <TextBlock x:Name="DebCountText" FontSize="11" Opacity="0.6"
+                                           HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                            </Grid>
+
+                            <ListView x:Name="DebList" ItemTemplate="{StaticResource DebTemplate}"
+                                      SelectionMode="Single" MaxHeight="220"/>
+
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button Content="安装所选" helpers:Loc.Text="JailbreakPlugin.Content.67f4d5a9" Click="InstallExisting_Click" Padding="12,5,12,5"/>
+                                <Button Content="导出所选" helpers:Loc.Text="JailbreakPlugin.Content.6904a427" Click="ExportExisting_Click" Padding="12,5,12,5"/>
+                                <Button Content="删除所选" helpers:Loc.Text="JailbreakPlugin.Content.28b9a5ad" Click="DeleteExisting_Click" Padding="12,5,12,5"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- ================= 安装记录 ================= -->
+            <Grid x:Name="HistoryPanel" Grid.Row="2" Visibility="Collapsed" RowSpacing="8">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <Grid Grid.Row="0" ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <TextBlock x:Name="HistoryCount" FontSize="12" Opacity="0.75" VerticalAlignment="Center"
+                               TextTrimming="CharacterEllipsis"/>
+
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                        <Button Content="导出记录" helpers:Loc.Text="JailbreakPlugin.Content.6919a7c3" Click="ExportHistory_Click" Padding="12,5,12,5"/>
+                        <Button Content="导出缓存包" helpers:Loc.Text="JailbreakPlugin.Content.c4d198d2" Click="ExportCachedDebs_Click" Padding="12,5,12,5"
+                                ToolTipService.ToolTip="把设备 /var/cache/apt/archives 里现存的 deb 拷到电脑"/>
+                        <Button Content="卸载所选包" helpers:Loc.Text="JailbreakPlugin.Content.80a76e87" Click="UninstallRecord_Click" Padding="12,5,12,5"/>
+                        <Button Content="清理记录" helpers:Loc.Text="JailbreakPlugin.Content.dcad9ea2" Click="ClearHistory_Click" Padding="12,5,12,5"/>
+                    </StackPanel>
+                </Grid>
+
+                <Grid Grid.Row="1">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+
+                        <Grid Grid.Row="0" ColumnSpacing="10" Padding="10,0,10,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="150"/>
+                                <ColumnDefinition Width="60"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="150"/>
+                                <ColumnDefinition Width="64"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="时间" helpers:Loc.Text="JailbreakPlugin.Text.0034c2d6" FontSize="11" Opacity="0.6"/>
+                            <TextBlock Grid.Column="1" Text="操作" helpers:Loc.Text="JailbreakPlugin.Text.0033e443" FontSize="11" Opacity="0.6"/>
+                            <TextBlock Grid.Column="2" Text="包名" helpers:Loc.Text="JailbreakPlugin.Text.002acf9c" FontSize="11" Opacity="0.6"/>
+                            <TextBlock Grid.Column="3" Text="版本" helpers:Loc.Text="JailbreakPlugin.Text.003ae204" FontSize="11" Opacity="0.6"/>
+                            <TextBlock Grid.Column="4" Text="来源" helpers:Loc.Text="JailbreakPlugin.Text.0035573f" FontSize="11" Opacity="0.6"/>
+                        </Grid>
+
+                        <ListView x:Name="HistoryList" Grid.Row="1"
+                                  ItemTemplate="{StaticResource RecordTemplate}"
+                                  SelectionMode="Single"/>
+                    </Grid>
+
+                    <TextBlock x:Name="HistoryEmpty" Visibility="Collapsed" TextWrapping="Wrap"
+                               TextAlignment="Center" HorizontalAlignment="Center" VerticalAlignment="Center"
+                               MaxWidth="560" Opacity="0.8" Margin="20"/>
+                </Grid>
+            </Grid>
+        </Grid>
+    </Grid>
+</Page>

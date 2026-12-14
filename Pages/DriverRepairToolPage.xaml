@@ -1,0 +1,91 @@
+<Page
+    x:Class="iMag.Pages.DriverRepairToolPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:iMag.Pages"
+    xmlns:helpers="using:iMag.Helpers"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d"
+    NavigationCacheMode="Required">
+
+    <Page.Resources>
+        <!-- 组件行：图标（已装 / 缺失 / 待修）+ 名称与说明 + 右侧状态 -->
+        <DataTemplate x:Key="DriverRowTemplate" x:DataType="local:DriverRow">
+            <Grid Height="58" ColumnSpacing="12" Padding="4,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <FontIcon Grid.Column="0" Glyph="{x:Bind Glyph}" FontSize="16"
+                          Foreground="{x:Bind IconBrush}" VerticalAlignment="Center"/>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                    <TextBlock Text="{x:Bind Title}" FontSize="13"/>
+                    <TextBlock Text="{x:Bind Note}" FontSize="11" Opacity="0.66"
+                               TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+                <TextBlock Grid.Column="2" Text="{x:Bind StateText}" FontSize="12"
+                           VerticalAlignment="Center" Foreground="{x:Bind TextBrush}"/>
+            </Grid>
+        </DataTemplate>
+    </Page.Resources>
+
+    <Grid x:Name="RootPanel" Background="Transparent">
+        <Grid Margin="12" RowSpacing="12">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <!-- 顶栏：返回 + 标题 + 重新检测 -->
+            <Grid Grid.Row="0" ColumnSpacing="10">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <Button Click="Back_Click" Width="44" Height="36" ToolTipService.ToolTip="返回工具箱">
+                    <FontIcon Glyph="&#xE72B;"/>
+                </Button>
+                <TextBlock Grid.Column="1" Text="驱动修复" helpers:Loc.Text="DriverRepairTool.Text.c7a19f2a" FontSize="20" FontWeight="Bold"
+                           VerticalAlignment="Center"/>
+                <Button Grid.Column="2" x:Name="RecheckButton" Content="重新检测" helpers:Loc.Text="DriverRepairTool.RecheckButton" Click="Recheck_Click"/>
+            </Grid>
+
+            <!-- 结论卡 -->
+            <Border Grid.Row="1" CornerRadius="8" Padding="14,12"
+                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                <StackPanel Spacing="4">
+                    <TextBlock x:Name="SummaryText" Text="正在检测…" helpers:Loc.Text="DriverRepairTool.SummaryText" FontSize="14" FontWeight="SemiBold"/>
+                    <TextBlock x:Name="DetailText" FontSize="12" Opacity="0.72" TextWrapping="Wrap"
+                               Text="读取 Apple 移动设备组件的安装状态。" helpers:Loc.Text="DriverRepairTool.DetailText"/>
+                </StackPanel>
+            </Border>
+
+            <!-- 组件清单 -->
+            <Border Grid.Row="2" CornerRadius="8" Padding="10,6"
+                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled">
+                    <ItemsControl x:Name="DriverList" ItemTemplate="{StaticResource DriverRowTemplate}"/>
+                </ScrollViewer>
+            </Border>
+
+            <!-- 底部：缺失摘要 + 修复入口 -->
+            <Grid Grid.Row="3" ColumnSpacing="10">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="HintText" VerticalAlignment="Center" FontSize="12" Opacity="0.66"
+                           TextWrapping="Wrap"/>
+                <Button Grid.Column="1" x:Name="RepairButton" Content="检查并修复" helpers:Loc.Text="DriverRepairTool.RepairButton" Click="Repair_Click"
+                        Style="{StaticResource AccentButtonStyle}" Padding="16,6,16,6"/>
+            </Grid>
+        </Grid>
+    </Grid>
+</Page>

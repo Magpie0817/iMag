@@ -1,0 +1,82 @@
+<Page
+    x:Class="iMag.Pages.UserProfilePage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:helpers="using:iMag.Helpers"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d"
+    NavigationCacheMode="Disabled">
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel x:Name="Root" Spacing="20" Padding="24,12" HorizontalAlignment="Stretch">
+
+            <!-- 返回 -->
+            <StackPanel Orientation="Horizontal" Spacing="12">
+                <Button Click="Back_Click" Background="Transparent" Padding="8,4"
+                        ToolTipService.ToolTip="返回">
+                    <FontIcon FontFamily="Segoe MDL2 Assets" Glyph="&#xE72B;" FontSize="16"/>
+                </Button>
+                <TextBlock Text="用户主页" helpers:Loc.Text="UserProfile.Text.ccb470cd" FontSize="22" FontWeight="SemiBold" VerticalAlignment="Center"/>
+            </StackPanel>
+
+            <!-- 头像 + 用户名 + 用户 ID + 加入时间 -->
+            <StackPanel Orientation="Horizontal" Spacing="18">
+                <Border Width="72" Height="72" CornerRadius="36" Background="{ThemeResource AppAccentBrush}">
+                    <Grid>
+                        <FontIcon x:Name="AvatarFallback" FontFamily="Segoe MDL2 Assets" Glyph="&#xE77B;" FontSize="32"
+                                  Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        <Image x:Name="AvatarImage" Stretch="UniformToFill" Visibility="Collapsed"/>
+                    </Grid>
+                </Border>
+                <StackPanel VerticalAlignment="Center" Spacing="3">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <TextBlock x:Name="NameText" Text="—" FontSize="21" FontWeight="SemiBold"/>
+                        <Border x:Name="TitleBadge" Visibility="Collapsed" CornerRadius="6"
+                                BorderThickness="1" Padding="7,1" VerticalAlignment="Center">
+                            <TextBlock x:Name="TitleText" FontSize="11"/>
+                        </Border>
+                    </StackPanel>
+                    <TextBlock x:Name="IdText" Text="@—" FontSize="13" Foreground="Gray"/>
+                    <TextBlock x:Name="JoinedText" Text="" FontSize="12" Foreground="Gray"/>
+                    <TextBlock x:Name="LastActiveText" Text="" FontSize="12" Foreground="Gray"
+                               Visibility="Collapsed"/>
+                    <TextBlock x:Name="BioText" Text="" FontSize="12" Foreground="Gray"
+                               TextWrapping="Wrap" MaxWidth="620"/>
+                </StackPanel>
+            </StackPanel>
+
+            <!-- 好友关系操作区（随双方好友状态变化） -->
+            <StackPanel x:Name="FriendAction" Spacing="8" Margin="0,0,0,4"/>
+
+            <!-- 等级 + 经验 -->
+            <StackPanel Spacing="8">
+                <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                    <TextBlock x:Name="LevelText" Text="等级 1" helpers:Loc.Text="UserProfile.LevelText" FontSize="16" FontWeight="SemiBold"/>
+                    <TextBlock x:Name="ExpText" Text="0 EXP" Foreground="Gray" FontSize="12"
+                               VerticalAlignment="Center"/>
+                </StackPanel>
+                <ProgressBar x:Name="LevelBar" Minimum="0" Maximum="100" Value="0" Height="6"/>
+                <TextBlock x:Name="LevelHint" Text="" FontSize="12" Foreground="Gray"/>
+            </StackPanel>
+
+            <Border Height="1" Background="{ThemeResource CardStrokeColorDefaultBrush}"/>
+
+            <!-- TA 的设备（只读卡片） -->
+            <TextBlock Text="TA 的设备" helpers:Loc.Text="UserProfile.Text.1ffe5192" FontSize="15" FontWeight="SemiBold"/>
+
+            <Grid x:Name="DeviceGrid" ColumnSpacing="8" RowSpacing="8"
+                  HorizontalAlignment="Stretch" SizeChanged="DeviceGrid_SizeChanged"/>
+
+            <!-- 非好友时出现：说明卡片为什么点不开（好友则隐藏） -->
+            <TextBlock x:Name="DeviceHintText" Text="" Foreground="Gray" FontSize="12"
+                       Visibility="Collapsed" TextWrapping="Wrap"/>
+
+            <TextBlock x:Name="NoDeviceText" Text="TA 还没有公开设备。" helpers:Loc.Text="UserProfile.NoDeviceText" Foreground="Gray" FontSize="12"
+                       Visibility="Collapsed" TextWrapping="Wrap"/>
+
+            <TextBlock x:Name="StatusText" Text="正在加载…" helpers:Loc.Text="UserProfile.StatusText" Foreground="Gray" FontSize="12"
+                       TextWrapping="Wrap" Margin="0,0,0,20"/>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

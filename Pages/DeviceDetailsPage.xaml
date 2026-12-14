@@ -1,0 +1,98 @@
+<Page
+    x:Class="iMag.Pages.DeviceDetailsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:iMag.Services"
+    xmlns:helpers="using:iMag.Helpers"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d">
+
+    <Grid x:Name="RootGrid" RowSpacing="12" Margin="20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- 顶部：返回按钮 + 标题 -->
+        <StackPanel Orientation="Horizontal" Spacing="12">
+            <Button x:Name="BackBtn" Click="Back_Click" Width="44" Height="36"
+                    ToolTipService.ToolTip="返回">
+                <FontIcon Glyph="&#xE72B;" FontSize="14"/>
+            </Button>
+            <TextBlock Text="设备详情" helpers:Loc.Text="DeviceDetails.Text.d130afc0" FontSize="22" FontWeight="Bold" VerticalAlignment="Center"/>
+            <TextBlock x:Name="SubTitle" VerticalAlignment="Center" Margin="8,2,0,0"
+                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+        </StackPanel>
+
+        <!-- 全量信息：三列网格，可滚动 -->
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+            <Border Background="Transparent" BorderThickness="0" CornerRadius="0" Padding="20" VerticalAlignment="Top">
+                <Grid ColumnSpacing="36" x:Name="ColumnsGrid">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <ItemsControl Grid.Column="0" x:Name="Col1">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="local:InfoField">
+                                <Grid Margin="0,6" ColumnSpacing="12" MinHeight="30" Background="Transparent"
+                                      Tapped="Field_Tapped" DoubleTapped="Field_DoubleTapped"
+                                      RightTapped="Field_RightTapped">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="96"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="{x:Bind LabelText}"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                               VerticalAlignment="Center"/>
+                                    <TextBlock Grid.Column="1" TextWrapping="Wrap"
+                                               VerticalAlignment="Center" IsHitTestVisible="False"><Run Text="{x:Bind Value, Mode=OneWay}"/><Run Text="  "/><Run Text="{x:Bind LinkInlineText, Mode=OneWay}" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/></TextBlock>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <ItemsControl Grid.Column="1" x:Name="Col2">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="local:InfoField">
+                                <Grid Margin="0,6" ColumnSpacing="12" MinHeight="30" Background="Transparent"
+                                      Tapped="Field_Tapped" DoubleTapped="Field_DoubleTapped"
+                                      RightTapped="Field_RightTapped">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="96"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="{x:Bind LabelText}"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                               VerticalAlignment="Center"/>
+                                    <TextBlock Grid.Column="1" TextWrapping="Wrap"
+                                               VerticalAlignment="Center" IsHitTestVisible="False"><Run Text="{x:Bind Value, Mode=OneWay}"/><Run Text="  "/><Run Text="{x:Bind LinkInlineText, Mode=OneWay}" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/></TextBlock>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <ItemsControl Grid.Column="2" x:Name="Col3">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="local:InfoField">
+                                <Grid Margin="0,6" ColumnSpacing="12" MinHeight="30" Background="Transparent"
+                                      Tapped="Field_Tapped" DoubleTapped="Field_DoubleTapped"
+                                      RightTapped="Field_RightTapped">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="96"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="{x:Bind LabelText}"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                               VerticalAlignment="Center"/>
+                                    <TextBlock Grid.Column="1" TextWrapping="Wrap"
+                                               VerticalAlignment="Center" IsHitTestVisible="False"><Run Text="{x:Bind Value, Mode=OneWay}"/><Run Text="  "/><Run Text="{x:Bind LinkInlineText, Mode=OneWay}" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/></TextBlock>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </Grid>
+            </Border>
+        </ScrollViewer>
+    </Grid>
+</Page>

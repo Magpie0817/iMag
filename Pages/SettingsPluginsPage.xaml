@@ -1,0 +1,46 @@
+<Page
+    x:Class="iMag.Pages.SettingsPluginsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:helpers="using:iMag.Helpers"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d">
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel x:Name="Root" Spacing="16" Padding="16,12">
+
+            <Button x:Name="BackBtn" Click="Back_Click"
+                    Background="Transparent" Padding="8,4"
+                    HorizontalAlignment="Left"
+                    ToolTipService.ToolTip="返回设置">
+                <FontIcon FontFamily="Segoe MDL2 Assets" Glyph="&#xE72B;" FontSize="16"/>
+            </Button>
+
+            <StackPanel Spacing="14" MaxWidth="620">
+                <Grid ColumnSpacing="10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="插件" FontSize="22" FontWeight="SemiBold"/>
+                    <Button Grid.Column="1" x:Name="RefreshBtn" Content="刷新" Click="Refresh_Click"/>
+                </Grid>
+
+                <TextBlock x:Name="StatusText" TextWrapping="Wrap" FontSize="12" Foreground="Gray"/>
+
+                <StackPanel x:Name="PluginList" Spacing="10"/>
+
+                <Border x:Name="EmptyPanel" Visibility="Collapsed" Padding="14" CornerRadius="8"
+                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="还没有安装插件" FontSize="14" FontWeight="SemiBold"/>
+                        <TextBlock Text="到工具箱的 PwnDFU 工具里安装驱动时会重新下载。"
+                                   FontSize="12" Foreground="Gray" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

@@ -1,0 +1,215 @@
+<Page
+    x:Class="iMag.Pages.ConnectionGatePage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:helpers="using:iMag.Helpers"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d">
+
+    <!-- 背景跟随 AppChromeBrush：它在主窗口切换主题/透明度时被平滑动画，
+         因此本页深浅色切换也跟着平滑过渡（不再瞬时跳变）。 -->
+    <Grid x:Name="Root" Background="Transparent">
+
+        <!-- ===== 主内容层：顶部问候 + 两列（左真机图片 / 右步骤），动画结束后显现 =====
+             外层 ScrollViewer 保证矮窗下内容可滚动、永不裁切（修复底部留白 / iPad 标签被裁剪）；
+             内层 CenterHost 的 MinHeight 在代码里同步为滚动区高度，让内容在窗口够高时
+             垂直居中 —— 否则内容会永远贴顶，看起来就是"整体抬升 + 底部一大片空白"。 -->
+        <ScrollViewer x:Name="GateScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <Grid x:Name="CenterHost">
+        <Grid x:Name="MainLayer" Opacity="0" IsHitTestVisible="False"
+              VerticalAlignment="Center" HorizontalAlignment="Center"
+              MaxWidth="1000" Padding="32">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <TextBlock x:Name="GreetingHeader" Grid.Row="0"
+                       FontSize="26" FontWeight="SemiBold"
+                       HorizontalAlignment="Center" Margin="0,0,0,18" Opacity="0"/>
+
+            <Grid Grid.Row="1">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="300"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+
+                <!-- 左：随机真机图片 + 提示 -->
+                <StackPanel Grid.Column="0" Spacing="14" HorizontalAlignment="Center">
+                    <Grid Height="240" HorizontalAlignment="Center">
+                        <!-- 随机真机渲染图（appledb.dev 在线获取）；加载失败回退到图标 -->
+                        <Image x:Name="GateDeviceImage" Stretch="Uniform"
+                               HorizontalAlignment="Center" VerticalAlignment="Center"
+                               ImageFailed="GateDeviceImage_ImageFailed"/>
+                        <FontIcon x:Name="GateDeviceFallback" Glyph="&#xE8EA;" FontSize="56"
+                                  Foreground="{ThemeResource AppAccentBrush}"
+                                  HorizontalAlignment="Center" VerticalAlignment="Center"
+                                  Visibility="Collapsed"/>
+                    </Grid>
+                    <!-- 机型名（仅机型，不带“随机机型预览 ·”前缀），图片下方居中显示 -->
+                    <TextBlock x:Name="GateModelName" FontSize="15" FontWeight="SemiBold"
+                               HorizontalAlignment="Center" Opacity="0"/>
+                    <TextBlock x:Name="GateStatusText" Text="未检测到设备" helpers:Loc.Text="ConnectionGate.GateStatusText" FontSize="26" FontWeight="SemiBold"
+                               HorizontalAlignment="Center"/>
+                    <TextBlock Text="使用数据线连接设备，并在设备上点&quot;信任此电脑&quot;。" helpers:Loc.Text="ConnectionGate.Text.6601835a"
+                               TextWrapping="Wrap" Foreground="Gray"
+                               HorizontalAlignment="Center" TextAlignment="Center"/>
+                    <Button Content="重新检测" helpers:Loc.Text="ConnectionGate.Content.a4439ada" Click="Retry_Click"
+                            HorizontalAlignment="Center" Style="{StaticResource AccentButtonStyle}"/>
+                    <!-- 驱动修复：检测 Apple 应用程序支持 / Mobile Device Support / 服务 / usbaapl64 驱动，
+                         缺什么装什么（Apple 官方包静默安装），装完还连不上就卸载重装 -->
+                    <Button Content="驱动修复" helpers:Loc.Text="ConnectionGate.Content.c7a19f2a" Click="DriverRepair_Click"
+                            HorizontalAlignment="Center" Margin="0,2,0,0"
+                            ToolTipService.ToolTip="检查并修复连接 iPhone 所需的 Apple 驱动"/>
+                </StackPanel>
+
+                <!-- 右：排查步骤 -->
+                <StackPanel Grid.Column="1" Margin="36,0,0,0" Spacing="12">
+                    <TextBlock Text="连接前请确认" helpers:Loc.Text="ConnectionGate.Text.4cc83a2b" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,4"/>
+
+                    <Border Background="{ThemeResource GateAcrylicBrush}" CornerRadius="10" Padding="14">
+                        <StackPanel Orientation="Horizontal" Spacing="12">
+                            <TextBlock Text="1" FontWeight="Bold" Foreground="{ThemeResource AppAccentBrush}"/>
+                            <TextBlock Text="使用原装或 MFi 认证的数据线，插在主板后置 USB 口。" helpers:Loc.Text="ConnectionGate.Text.d05beae4" TextWrapping="Wrap" Foreground="{ThemeResource AppTextBrush}"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Background="{ThemeResource GateAcrylicBrush}" CornerRadius="10" Padding="14">
+                        <StackPanel Orientation="Horizontal" Spacing="12">
+                            <TextBlock Text="2" FontWeight="Bold" Foreground="{ThemeResource AppAccentBrush}"/>
+                            <TextBlock Text="解锁设备屏幕，并在弹窗中点按&quot;信任此电脑&quot;。" helpers:Loc.Text="ConnectionGate.Text.2c953392" TextWrapping="Wrap" Foreground="{ThemeResource AppTextBrush}"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Background="{ThemeResource GateAcrylicBrush}" CornerRadius="10" Padding="14">
+                        <StackPanel Orientation="Horizontal" Spacing="12">
+                            <TextBlock Text="3" FontWeight="Bold" Foreground="{ThemeResource AppAccentBrush}"/>
+                            <TextBlock Text="确认已安装 Apple 驱动" helpers:Loc.Text="ConnectionGate.Text.d5e86e0d" TextWrapping="Wrap" Foreground="{ThemeResource AppTextBrush}"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Background="{ThemeResource GateAcrylicBrush}" CornerRadius="10" Padding="14">
+                        <StackPanel Orientation="Horizontal" Spacing="12">
+                            <TextBlock Text="4" FontWeight="Bold" Foreground="{ThemeResource AppAccentBrush}"/>
+                            <TextBlock Text="若仍无反应，更换数据线或重启设备后重试。" helpers:Loc.Text="ConnectionGate.Text.447cb277" TextWrapping="Wrap" Foreground="{ThemeResource AppTextBrush}"/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Wi-Fi（无线）连接：只对「已经用数据线连接并信任过本电脑」的设备生效 -->
+                    <Border Background="{ThemeResource GateAcrylicBrush}" CornerRadius="10" Padding="14">
+                        <StackPanel Orientation="Horizontal" Spacing="12">
+                            <TextBlock Text="5" FontWeight="Bold" Foreground="{ThemeResource AppAccentBrush}"/>
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="也想无线连接？已配对过的设备可以通过网络连接。" helpers:Loc.Text="ConnectionGate.Text.77c614a6" TextWrapping="Wrap"
+                                           Foreground="{ThemeResource AppTextBrush}"/>
+                                <TextBlock Text="需先用数据线连接并信任本电脑，且处于同一网络。" helpers:Loc.Text="ConnectionGate.Text.e468f989"
+                                           TextWrapping="Wrap" FontSize="12" Opacity="0.75"
+                                           Foreground="{ThemeResource AppTextBrush}"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Background="{ThemeResource GateAcrylicBrush}" CornerRadius="10" Padding="14" Opacity="0.9">
+                        <TextBlock Text="提示：推荐使用USB-A线缆，以获得更加体验。" helpers:Loc.Text="ConnectionGate.Text.1e20232a"
+                                   TextWrapping="Wrap" FontSize="12" Foreground="{ThemeResource AppTextBrush}"/>
+                    </Border>
+                </StackPanel>
+            </Grid>
+        </Grid>
+        </Grid>
+        </ScrollViewer>
+
+        <!-- ===== 居中引导层：问候 + 真机 + 数据线插入动画（播放一次后原位平滑淡出） ===== -->
+        <Grid x:Name="IntroLayer" HorizontalAlignment="Center" VerticalAlignment="Center">
+            <Grid.RenderTransform>
+                <CompositeTransform x:Name="IntroLayerOffset" ScaleX="1" ScaleY="1" TranslateX="0" TranslateY="0"/>
+            </Grid.RenderTransform>
+            <StackPanel Spacing="22" HorizontalAlignment="Center">
+                <TextBlock x:Name="GreetingText" FontSize="30" FontWeight="SemiBold"
+                           HorizontalAlignment="Center" Opacity="0"/>
+                <TextBlock x:Name="GreetingSub" Text=""
+                           FontSize="15" Foreground="Gray" HorizontalAlignment="Center" Opacity="0"/>
+
+                <!-- 真机 + 数据线舞台（宽 220 高 320，居中） -->
+                <Grid Width="220" Height="320" HorizontalAlignment="Center">
+                    <!-- 真机渲染图（随机机型，在线获取）；加载失败回退到绘制手机 -->
+                    <Grid x:Name="IntroPhone" Width="220" Height="240"
+                          HorizontalAlignment="Center" VerticalAlignment="Top" Opacity="0">
+                        <Grid.RenderTransform>
+                            <ScaleTransform x:Name="IntroPhoneScale" ScaleX="0.85" ScaleY="0.85"/>
+                        </Grid.RenderTransform>
+                        <Image x:Name="IntroPhoneImage" Stretch="Uniform"
+                               HorizontalAlignment="Center" VerticalAlignment="Center"
+                               ImageFailed="IntroPhoneImage_ImageFailed"/>
+                        <Border x:Name="IntroPhoneFallback" CornerRadius="26" BorderThickness="4"
+                                BorderBrush="{ThemeResource AppAccentBrush}" Background="#2C3137"
+                                Visibility="Collapsed">
+                            <FontIcon Glyph="&#xE8EA;" FontSize="46"
+                                      Foreground="{ThemeResource AppAccentBrush}" HorizontalAlignment="Center"
+                                      VerticalAlignment="Center"/>
+                        </Border>
+                    </Grid>
+
+                    <!-- 数据线（从底部插入）：整组做位移动画。
+                         采用矢量绘制（不依赖外网图片，保证动画中始终可见）：
+                         上为 Lightning 插头（金属渐变），下为线缆（灰色渐变圆柱）。 -->
+                    <Grid x:Name="CableGroup" HorizontalAlignment="Center"
+                          VerticalAlignment="Bottom" Margin="0,0,0,-6">
+                        <Grid.RenderTransform>
+                            <TranslateTransform x:Name="CableOffset" Y="170"/>
+                        </Grid.RenderTransform>
+                        <!-- 数据线图片：仅当应用启动时成功下载后才显示，否则保持下方矢量绘制（始终可见） -->
+                        <Image x:Name="CableImage" Width="40" Height="180" Stretch="Uniform"
+                               HorizontalAlignment="Center" VerticalAlignment="Bottom"
+                               Visibility="Collapsed"/>
+                        <StackPanel x:Name="CableDrawn" HorizontalAlignment="Center"
+                                    VerticalAlignment="Bottom">
+                            <!-- Lightning 插头（金属外壳 + 深色触片面） -->
+                            <Border Width="20" Height="24" CornerRadius="3,3,2,2"
+                                    HorizontalAlignment="Center">
+                                <Border.Background>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                        <GradientStop Color="#E8EAED" Offset="0"/>
+                                        <GradientStop Color="#B9BEC5" Offset="0.5"/>
+                                        <GradientStop Color="#8F959E" Offset="1"/>
+                                    </LinearGradientBrush>
+                                </Border.Background>
+                                <Border Width="8" Height="10" CornerRadius="2" Background="#2C3137"
+                                        HorizontalAlignment="Center" VerticalAlignment="Top"
+                                        Margin="0,4,0,0"/>
+                            </Border>
+                            <!-- 线缆 -->
+                            <Rectangle Width="9" Height="150" RadiusX="4.5" RadiusY="4.5"
+                                       HorizontalAlignment="Center">
+                                <Rectangle.Fill>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                        <GradientStop Color="#7A8089" Offset="0"/>
+                                        <GradientStop Color="#AEB4BC" Offset="0.5"/>
+                                        <GradientStop Color="#6E747D" Offset="1"/>
+                                    </LinearGradientBrush>
+                                </Rectangle.Fill>
+                            </Rectangle>
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- 连接成功勾（动画末段淡入） -->
+                    <Border x:Name="ConnectedBadge" Width="44" Height="44" CornerRadius="22"
+                            Background="{ThemeResource AppAccentBrush}"
+                            HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0">
+                        <FontIcon Glyph="&#xE8FB;" FontSize="24" Foreground="White"
+                                  HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    </Grid>
+                </StackPanel>
+            </Grid>
+
+        <!-- 右下角主题切换：月亮=去深色，太阳=去浅色 -->
+        <Button x:Name="ThemeButton" Click="ThemeButton_Click"
+                HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                Margin="0,0,20,20" Width="44" Height="44"
+                ToolTipService.ToolTip="切换浅色/深色">
+            <FontIcon x:Name="ThemeIcon" FontFamily="Segoe MDL2 Assets"/>
+        </Button>
+    </Grid>
+</Page>

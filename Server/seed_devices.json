@@ -1,0 +1,16 @@
+{
+  "images": {
+    "iPhone15,2": { "key": "iPhone15,2", "color": "Deep Purple", "img": true },
+    "iPad13,18":  { "key": "iPad13,18", "color": "Blue", "img": true },
+    "iPod9,1":    { "key": "iPod9,1", "color": "Blue", "img": true }
+  },
+  "models": {
+    "iPhone15,2": { "name": "iPhone 14 Pro", "cpu": "A16 Bionic" },
+    "iPad13,18":  { "name": "iPad (第 10 代)", "cpu": "A14 Bionic" },
+    "iPod9,1":    { "name": "iPod touch (第 7 代)", "cpu": "A10 Fusion" }
+  },
+  "basebands": {
+    "iPhone15,2|17": "3.00.00",
+    "iPad13,18|18":  "4.02.05"
+  }
+}

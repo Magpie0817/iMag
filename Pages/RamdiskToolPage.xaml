@@ -1,0 +1,92 @@
+<Page
+    x:Class="iMag.Pages.RamdiskToolPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:helpers="using:iMag.Helpers"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d"
+    NavigationCacheMode="Required">
+
+    <Grid x:Name="RootPanel" Padding="12" Background="Transparent">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Spacing="16" HorizontalAlignment="Stretch">
+
+                <TextBlock Text="SSH ramdisk" helpers:Loc.Text="RamdiskTool.Title"
+                           FontSize="20" FontWeight="SemiBold"/>
+
+                <!-- ============ 第一步：设备 + 一键 ============ -->
+                <StackPanel x:Name="Step1Panel" Spacing="6">
+                    <TextBlock x:Name="DeviceText" Text="正在检测…" FontSize="13" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="DeviceHintText" FontSize="12" Foreground="Gray" TextWrapping="Wrap"/>
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <Button x:Name="RefreshBtn" Content="重新检测" Click="Refresh_Click"
+                                helpers:Loc.Text="RamdiskTool.Refresh"/>
+                        <Button x:Name="PwnBtn" Content="进入 pwned DFU" Click="Pwn_Click"
+                                Visibility="Collapsed"
+                                Style="{StaticResource AccentButtonStyle}"
+                                helpers:Loc.Text="RamdiskTool.Pwn"/>
+                        <Button x:Name="DriverBtn" Content="USB 驱动" Click="Driver_Click" Visibility="Collapsed"
+                                helpers:Loc.Text="RamdiskTool.Driver"/>
+                    </StackPanel>
+                </StackPanel>
+
+                <Border Height="1" Background="{ThemeResource CardStrokeColorDefaultBrush}"/>
+
+                <!-- ============ 一键 ============ -->
+                <StackPanel Spacing="8">
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <Button x:Name="OneClickBtn" Content="一键进入 Ramdisk" Click="OneClick_Click"
+                                MinWidth="180" Style="{StaticResource AccentButtonStyle}"/>
+                        <Button x:Name="CancelBtn" Content="取消" Click="Cancel_Click" IsEnabled="False"
+                                helpers:Loc.Text="RamdiskTool.Cancel"/>
+                    </StackPanel>
+                    <ProgressBar x:Name="Bar" Minimum="0" Maximum="100" Value="0"/>
+                    <TextBlock x:Name="StepText" FontSize="12" Foreground="Gray" TextWrapping="Wrap"/>
+                </StackPanel>
+
+                <Border Height="1" Background="{ThemeResource CardStrokeColorDefaultBrush}"/>
+
+                <!-- ============ 旧流程（已隐藏） ============ -->
+                <StackPanel Spacing="6" Visibility="Collapsed">
+                    <TextBlock Text="固件" helpers:Loc.Text="RamdiskTool.FirmwareHeader"
+                               FontSize="13" FontWeight="SemiBold"/>
+                    <TextBlock x:Name="IpswText" Text="尚未选择固件" FontSize="13" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="IpswHintText" FontSize="12" Foreground="Gray" TextWrapping="Wrap"/>
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <Button Content="选择 IPSW" Click="PickIpsw_Click" helpers:Loc.Text="RamdiskTool.PickIpsw"/>
+                        <Button Content="选择开机图" Click="PickLogo_Click" helpers:Loc.Text="RamdiskTool.PickLogo"/>
+                        <Button x:Name="ClearLogoBtn" Content="恢复默认开机图" Click="ClearLogo_Click"
+                                Visibility="Collapsed" helpers:Loc.Text="RamdiskTool.ClearLogo"/>
+                    </StackPanel>
+                </StackPanel>
+
+                <StackPanel Spacing="8" Visibility="Collapsed">
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <Button x:Name="BuildBtn" Content="一键进入 Ramdisk" Click="Build_Click" MinWidth="170"
+                                Style="{StaticResource AccentButtonStyle}" helpers:Loc.Text="RamdiskTool.Build"/>
+                    </StackPanel>
+                </StackPanel>
+
+                <Border Height="1" Background="{ThemeResource CardStrokeColorDefaultBrush}"/>
+
+                <!-- ============ 第三步：操作（引导成功后才出现） ============ -->
+                <StackPanel x:Name="Step3Panel" Spacing="8" Visibility="Collapsed">
+                    <TextBlock Text="SSH" helpers:Loc.Text="RamdiskTool.SshHeader"
+                               FontSize="13" FontWeight="SemiBold"/>
+                    <TextBlock x:Name="SshStateText" Text="引导完成后可以在这里执行命令"
+                               FontSize="12" Foreground="Gray" TextWrapping="Wrap"
+                               helpers:Loc.Text="RamdiskTool.SshIdle"/>
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <Button x:Name="RebootBtn" Content="重启设备" Click="Reboot_Click"
+                                ToolTipService.ToolTip="向设备发送 reboot，回到正常系统"/>
+                        <Button x:Name="ReopenSshBtn" Content="重开 SSH" Click="ReopenSsh_Click"
+                                ToolTipService.ToolTip="SSH 窗口被关掉后，重新打开一个"/>
+                        <Button x:Name="FileBtn" Content="文件管理" Click="File_Click"
+                                ToolTipService.ToolTip="打开数据管理（ramdisk 里没有 AFC，可能读不到内容）"/>
+                    </StackPanel>
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</Page>

@@ -1,0 +1,109 @@
+<Page
+    x:Class="iMag.Pages.SettingsDevPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:helpers="using:iMag.Helpers"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d">
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel x:Name="Root" Spacing="16" Padding="16,12">
+
+        <!-- 左上角返回按钮：回到纵向标签列表 -->
+        <Button x:Name="BackButton" Click="Back_Click"
+                Background="Transparent" Padding="8,4"
+                HorizontalAlignment="Left"
+                ToolTipService.ToolTip="返回设置">
+            <FontIcon FontFamily="Segoe MDL2 Assets" Glyph="&#xE72B;" FontSize="16"/>
+        </Button>
+
+        <StackPanel Spacing="18" MaxWidth="560">
+            
+
+            <TextBlock Text="功能可见性" helpers:Loc.Text="SettingsDev.Text.aa5fbecf" FontWeight="SemiBold" FontSize="16"/>
+            <TextBlock TextWrapping="Wrap" Foreground="Gray" FontSize="12"
+                       Text="控制边栏是否显示尚未完成的功能。" helpers:Loc.Text="SettingsDev.Text.41f777b4"/>
+            <TextBlock TextWrapping="Wrap" Foreground="Gray" FontSize="12"
+                       Text="包含照片与视频。" helpers:Loc.Text="SettingsDev.Text.7250d80b"/>
+            <StackPanel Spacing="10">
+                <ToggleSwitch x:Name="TglDeveloperMode" Header="开发人员模式（显示未完成功能）" helpers:Loc.Text="SettingsDev.TglDeveloperMode" Toggled="Tgl_Toggled"/>
+                <!-- 未登录 / 后台未授权时开关禁用，这里说明原因 -->
+                <TextBlock x:Name="DevGateHint" TextWrapping="Wrap" FontSize="12"
+                           Foreground="Orange" Visibility="Collapsed"/>
+            </StackPanel>
+
+            <Border Height="1" Background="{ThemeResource CardStrokeColorDefaultBrush}" Margin="0,8"/>
+
+            <StackPanel Spacing="10">
+                <ToggleSwitch x:Name="TglBatteryVoltage"    Header="电池电压" helpers:Loc.Text="SettingsDev.TglBatteryVoltage"            Toggled="Tgl_Toggled"/>
+                <ToggleSwitch x:Name="TglChargingPower"     Header="充电功率" helpers:Loc.Text="SettingsDev.TglChargingPower"            Toggled="Tgl_Toggled"/>
+                <ToggleSwitch x:Name="TglNandInfo"          Header="NAND 信息（磁盘信息）" helpers:Loc.Text="SettingsDev.TglNandInfo" Toggled="Tgl_Toggled"/>
+                <ToggleSwitch x:Name="TglMotherboardSerial" Header="主板序列号" helpers:Loc.Text="SettingsDev.TglMotherboardSerial"          Toggled="Tgl_Toggled"/>
+                <ToggleSwitch x:Name="TglRearCameraSerial"  Header="后置摄像头串号" helpers:Loc.Text="SettingsDev.TglRearCameraSerial"      Toggled="Tgl_Toggled"/>
+                <ToggleSwitch x:Name="TglFrontCameraSerial" Header="前置摄像头串号" helpers:Loc.Text="SettingsDev.TglFrontCameraSerial"      Toggled="Tgl_Toggled"/>
+                <ToggleSwitch x:Name="TglDisplaySerial"     Header="液晶显示屏串号" helpers:Loc.Text="SettingsDev.TglDisplaySerial"      Toggled="Tgl_Toggled"/>
+                <ToggleSwitch x:Name="TglTouchIdSerial"     Header="指纹 / 触控串号" helpers:Loc.Text="SettingsDev.TglTouchIdSerial"     Toggled="Tgl_Toggled"/>
+            </StackPanel>
+
+            <Border Height="1" Background="{ThemeResource CardStrokeColorDefaultBrush}" Margin="0,8"/>
+
+            <TextBlock Text="设备保护" helpers:Loc.Text="SettingsDev.Text.d111f904" FontWeight="SemiBold" FontSize="16"/>
+            <TextBlock TextWrapping="Wrap" Foreground="Gray" FontSize="12"
+                       Text="停用会篡改基带版本号的越狱插件。仅开发人员可以关闭，普通账号看不到这一项。" helpers:Loc.Text="SettingsDev.Text.a729a65d"/>
+            <StackPanel Spacing="10">
+                <ToggleSwitch x:Name="TglBbverGuard" Header="越狱设备停用 bbver 插件" helpers:Loc.Text="SettingsDev.TglBbverGuard" Toggled="Tgl_Toggled"/>
+                <TextBlock TextWrapping="Wrap" Foreground="Gray" FontSize="12"
+                           Text="连接后自动把插件目录、服务器下发的插件位置里的 bbver 文件后缀改为 .bak，并在终端检测 bbver 命令。关闭后基带判定可能被插件欺骗。" helpers:Loc.Text="SettingsDev.Text.2cc29f93"/>
+                <TextBlock x:Name="BbverGateHint" TextWrapping="Wrap" FontSize="12"
+                           Foreground="Orange" Visibility="Collapsed"/>
+            </StackPanel>
+
+            <Border Height="1" Background="{ThemeResource CardStrokeColorDefaultBrush}" Margin="0,8"/>
+
+            <TextBlock Text="远程服务" helpers:Loc.Text="SettingsDev.Text.66fe7fdf" FontWeight="SemiBold" FontSize="16"/>
+            <TextBlock TextWrapping="Wrap" Foreground="Gray" FontSize="12"
+                       Text="配置服务器地址后可同步设备配置与检查更新；留空则离线运行。" helpers:Loc.Text="SettingsDev.Text.a3f5e7fd"/>
+            <StackPanel Spacing="10">
+                <ToggleSwitch x:Name="TglAutoSync"   Header="启动时自动同步设备配置" helpers:Loc.Text="SettingsDev.TglAutoSync" Toggled="Tgl_Toggled"/>
+                <ToggleSwitch x:Name="TglAutoCheck"  Header="启动时自动检查更新" helpers:Loc.Text="SettingsDev.TglAutoCheck"     Toggled="Tgl_Toggled"/>
+                <ToggleSwitch x:Name="TglAutoUpload" Header="连接后自动上传验机数据并比对异常" helpers:Loc.Text="SettingsDev.TglAutoUpload" Toggled="Tgl_Toggled"/>
+                <TextBox x:Name="TbApiBaseUrl" Header="服务器地址（留空 = 离线）" helpers:Loc.Text="SettingsDev.TbApiBaseUrl"
+                         PlaceholderText="https://your-server.example.com"
+                         TextChanged="TbApiBaseUrl_TextChanged"/>
+                <ToggleSwitch x:Name="TglAllowHttpSign" Header="允许用 http 发送 Apple ID 密码（仅调试）" helpers:Loc.Text="SettingsDev.TglAllowHttpSign"
+                              Toggled="Tgl_Toggled"/>
+                <TextBlock TextWrapping="Wrap" Foreground="Gray" FontSize="12"
+                           Text="默认关闭。打开后密码以明文发往上面这个 http 地址，仅用于直连 IP 调试。" helpers:Loc.Text="SettingsDev.Text.df2fecf0"/>
+            </StackPanel>
+
+            <Border Height="1" Background="{ThemeResource CardStrokeColorDefaultBrush}" Margin="0,8"/>
+
+            <TextBlock Text="诊断" helpers:Loc.Text="SettingsDev.Text.0047ee0b" FontWeight="SemiBold" FontSize="16"/>
+            <TextBlock TextWrapping="Wrap" Foreground="Gray" FontSize="12"
+                       Text="实时打印设备信息、基带、验机等流程的原始输出。" helpers:Loc.Text="SettingsDev.Text.4da21c94"/>
+            <StackPanel Spacing="10">
+                <Button x:Name="BtnRawOutput" Content="查看原始诊断输出" helpers:Loc.Text="SettingsDev.BtnRawOutput" Click="BtnRawOutput_Click"/>
+            </StackPanel>
+
+            <Border Height="1" Background="{ThemeResource CardStrokeColorDefaultBrush}" Margin="0,8"/>
+
+            <TextBlock Text="首次启动流程" helpers:Loc.Text="SettingsDev.Text.4cb4a97e" FontWeight="SemiBold" FontSize="16"/>
+            <TextBlock TextWrapping="Wrap" Foreground="Gray" FontSize="12"
+                       Text="重新播放首次启动流程，不会退出当前账号。" helpers:Loc.Text="SettingsDev.Text.a466ad1e"/>
+            <StackPanel Spacing="10">
+                <Button x:Name="BtnReplayGuide" Content="重来一次新手引导" helpers:Loc.Text="SettingsDev.BtnReplayGuide" Click="BtnReplayGuide_Click"/>
+            </StackPanel>
+
+            <Border Height="1" Background="{ThemeResource CardStrokeColorDefaultBrush}" Margin="0,8"/>
+
+            <TextBlock Text="恢复默认视图" helpers:Loc.Text="SettingsDev.Text.7b333dff" FontWeight="SemiBold" FontSize="16"/>
+            <TextBlock TextWrapping="Wrap" Foreground="Gray" FontSize="12"
+                       Text="关闭开发人员模式并隐藏入口。" helpers:Loc.Text="SettingsDev.Text.6fddf666"/>
+            <StackPanel Spacing="10">
+                <Button x:Name="BtnRelockDev" Content="隐藏开发人员选项入口" helpers:Loc.Text="SettingsDev.BtnRelockDev" Click="BtnRelockDev_Click"/>
+            </StackPanel>
+        </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

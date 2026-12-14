@@ -1,0 +1,40 @@
+{
+  "version": "2026-12-08",
+  "files": [
+    {
+      "name": "forcebind.exe",
+      "size": 138752,
+      "sha256": "7cb09421440201c60865406fdd15cae8f9e279f07b8c5d3f8cbae734529b6454"
+    },
+    {
+      "name": "imagpwn.exe",
+      "size": 233984,
+      "sha256": "7b9b8fe8b1829f7cbff2afbb30a134fc9d0833dfa84e7564ac227a81bc582f3e"
+    },
+    {
+      "name": "imagxhci.cat",
+      "size": 4582,
+      "sha256": "9abf738b364fa88926af81c4c543a2fb51e51b5ff69c54bc7594e50ea6116dce"
+    },
+    {
+      "name": "imagxhci.inf",
+      "size": 1849,
+      "sha256": "82c6dc4d93078b2a56f1e03531518329bddf61882effd702b1dbde19d56d0101"
+    },
+    {
+      "name": "imagxhci.sys",
+      "size": 27048,
+      "sha256": "dba71e7313e4b27e9868658a87e3b6d3db7a3e1b820d994c353e708189ccccf9"
+    },
+    {
+      "name": "install-driver.app.ps1",
+      "size": 5862,
+      "sha256": "ef85cd98529d2e72501b72300672098b1246cabb86e94bf12d7422e8246dfe66"
+    },
+    {
+      "name": "restore-usbxhci.ps1",
+      "size": 2778,
+      "sha256": "1136cb8282e7390001fba41382dc14ba70ce426a03ada6209e2d0f7ace264e0e"
+    }
+  ]
+}

@@ -1,0 +1,198 @@
+<Page
+    x:Class="iMag.Pages.SettingsHomePage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:helpers="using:iMag.Helpers"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d">
+
+    <!-- 纵向标签页：仅显示标签，全屏铺满，不做任何额外内容。 -->
+    <Grid Padding="12,16,12,0">
+        <!-- 窗口不够高时纵向滚动，保证底部（界面语言国旗排）能看到 -->
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Orientation="Vertical" Spacing="4">
+
+            <!-- 顶部账户选项卡：已登录显示用户名（点进主页），未登录显示「iMarth账户」（点进登录）。
+                 卡片默认是【完全透明】的，和下面各选项卡一致；灰底高亮由 AccountHoverLayer 提供，
+                 只在鼠标真正悬停时显示，PointerExited / PointerCanceled / 点击 / 页面重新加载
+                 都会强制复位，避免「没悬停却一直有阴影」或高亮卡住不消失。
+                 不用 Button 是因为它的默认 VisualState 会自己改背景（曾出现反着来的悬停态）。 -->
+            <Border x:Name="BtnAccount" Tag="Account"
+                    HorizontalAlignment="Stretch"
+                    Margin="0,0,0,4"
+                    CornerRadius="6"
+                    Background="Transparent"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1"
+                    PointerEntered="AccountCard_PointerEntered"
+                    PointerExited="AccountCard_PointerExited"
+                    PointerCanceled="AccountCard_PointerCanceled"
+                    PointerCaptureLost="AccountCard_PointerCaptureLost"
+                    PointerReleased="AccountCard_PointerReleased"
+                    Tapped="AccountCard_Tapped">
+                <Grid>
+                    <!-- 悬停高亮层：铺满整张卡片（含内边距区域），默认隐藏 -->
+                    <Border x:Name="AccountHoverLayer" CornerRadius="6"
+                            Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                            Visibility="Collapsed" IsHitTestVisible="False"/>
+
+                    <!-- 内容层不参与命中测试：整张卡片只有一个命中目标，PointerEntered/Exited 不会抖 -->
+                    <Grid ColumnSpacing="14" Margin="16,12" IsHitTestVisible="False">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+
+                        <Border Grid.Column="0" Width="40" Height="40" CornerRadius="20"
+                                Background="{ThemeResource AppAccentBrush}" VerticalAlignment="Center">
+                            <Grid>
+                                <!-- 有头像时用 Image 覆盖占位图标；未登录 / 无头像 / 加载失败时保留占位 -->
+                                <FontIcon x:Name="AccountAvatarFallback" FontFamily="Segoe MDL2 Assets" Glyph="&#xE77B;" FontSize="18"
+                                          Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                <Image x:Name="AccountAvatarImage" Stretch="UniformToFill" Visibility="Collapsed"/>
+                            </Grid>
+                        </Border>
+
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                            <TextBlock x:Name="AccountNameText" Text="iMarth账户" helpers:Loc.Text="SettingsHome.AccountNameText" FontSize="16"
+                                       TextTrimming="CharacterEllipsis"/>
+                            <TextBlock x:Name="AccountIdText" Text="" FontSize="12" Foreground="Gray"
+                                       TextTrimming="CharacterEllipsis"/>
+                        </StackPanel>
+
+                        <!-- 右侧提示文字：靠最右边（用户要求「点击查看我的主页」贴在右端） -->
+                        <TextBlock x:Name="AccountHintText" Grid.Column="2" Text="点击登录" helpers:Loc.Text="SettingsHome.AccountHintText" FontSize="12"
+                                   Foreground="Gray" VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis" MaxWidth="260"/>
+
+                        <FontIcon Grid.Column="3" FontFamily="Segoe MDL2 Assets" Glyph="&#xE76C;" FontSize="12"
+                                  Foreground="Gray" VerticalAlignment="Center"/>
+                    </Grid>
+                </Grid>
+            </Border>
+
+            <!-- 账户卡片下的分隔线：账户入口隐藏时要一起隐藏，否则会留下一条无意义的分隔 -->
+            <Border x:Name="AccountSeparator" Height="1" Background="{ThemeResource CardStrokeColorDefaultBrush}" Margin="4,4,4,8"/>
+
+            <Button x:Name="BtnPersonal" Tag="Personal"
+                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                    Padding="20,16" Background="Transparent"
+                    Click="Menu_Click">
+                <StackPanel Orientation="Horizontal" Spacing="14">
+                    <FontIcon FontFamily="Segoe MDL2 Assets" Glyph="&#xE771;" FontSize="20"/>
+                    <TextBlock Text="个性化" helpers:Loc.Text="SettingsHome.Text.14a94485" FontSize="16" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Button>
+
+            <Button x:Name="BtnUpdate" Tag="Update"
+                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                    Padding="20,16" Background="Transparent"
+                    Click="Menu_Click">
+                <StackPanel Orientation="Horizontal" Spacing="14">
+                    <FontIcon FontFamily="Segoe MDL2 Assets" Glyph="&#xE895;" FontSize="20"/>
+                    <TextBlock Text="检测更新" helpers:Loc.Text="SettingsHome.Text.2614b96f" FontSize="16" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Button>
+
+            <Button x:Name="BtnFirmware" Tag="Firmware"
+                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                    Padding="20,16" Background="Transparent"
+                    Click="Menu_Click">
+                <StackPanel Orientation="Horizontal" Spacing="14">
+                    <FontIcon FontFamily="Segoe MDL2 Assets" Glyph="&#xE896;" FontSize="20"/>
+                    <TextBlock Text="固件下载" helpers:Loc.Text="SettingsHome.Text.bc678322" FontSize="16" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Button>
+
+            <Button x:Name="BtnDevice" Tag="Device"
+                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                    Padding="20,16" Background="Transparent"
+                    Click="Menu_Click">
+                <StackPanel Orientation="Horizontal" Spacing="14">
+                    <FontIcon FontFamily="Segoe MDL2 Assets" Glyph="&#xE8EA;" FontSize="20"/>
+                    <TextBlock Text="设备连接" helpers:Loc.Text="SettingsHome.Text.d132ba88" FontSize="16" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Button>
+
+            <Button x:Name="BtnPlugins" Tag="Plugins"
+                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                    Padding="20,16" Background="Transparent"
+                    Click="Menu_Click">
+                <StackPanel Orientation="Horizontal" Spacing="14">
+                    <FontIcon FontFamily="Segoe MDL2 Assets" Glyph="&#xE7B8;" FontSize="20"/>
+                    <TextBlock Text="插件" FontSize="16" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Button>
+
+            <Button x:Name="BtnPrivacy" Tag="Privacy"
+                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                    Padding="20,16" Background="Transparent"
+                    Click="Menu_Click">
+                <StackPanel Orientation="Horizontal" Spacing="14">
+                    <FontIcon FontFamily="Segoe MDL2 Assets" Glyph="&#xE72E;" FontSize="20"/>
+                    <TextBlock Text="隐私" helpers:Loc.Text="SettingsHome.Text.004d8571" FontSize="16" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Button>
+
+            <Button x:Name="BtnTray" Tag="Tray"
+                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                    Padding="20,16" Background="Transparent"
+                    Click="Menu_Click">
+                <StackPanel Orientation="Horizontal" Spacing="14">
+                    <FontIcon FontFamily="Segoe MDL2 Assets" Glyph="&#xE7C4;" FontSize="20"/>
+                    <TextBlock Text="托盘" helpers:Loc.Text="SettingsHome.Text.0032c9e0" FontSize="16" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Button>
+
+            <!-- 开发人员选项：默认隐藏；在「关于」页版本号连点 7 次后显示。 -->
+            <StackPanel x:Name="DevSection" Spacing="4" Visibility="Collapsed">
+                <Button x:Name="BtnDev" Tag="Dev"
+                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                        Padding="20,16" Background="Transparent"
+                        Click="Menu_Click">
+                    <StackPanel Orientation="Horizontal" Spacing="14">
+                        <FontIcon FontFamily="Segoe MDL2 Assets" Glyph="&#xEC7A;" FontSize="20"/>
+                        <TextBlock Text="开发人员选项" helpers:Loc.Text="SettingsHome.Text.01bfb0eb" FontSize="16" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+
+            <Button x:Name="BtnAbout" Tag="About"
+                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                    Padding="20,16" Background="Transparent"
+                    Click="Menu_Click">
+                <StackPanel Orientation="Horizontal" Spacing="14">
+                    <FontIcon FontFamily="Segoe MDL2 Assets" Glyph="&#xE946;" FontSize="20"/>
+                    <TextBlock Text="关于" helpers:Loc.Text="SettingsHome.Text.0029fc67" FontSize="16" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Button>
+
+            <Button x:Name="BtnFeedback" Tag="Feedback"
+                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                    Padding="20,16" Background="Transparent"
+                    Click="Menu_Click">
+                <StackPanel Orientation="Horizontal" Spacing="14">
+                    <FontIcon FontFamily="Segoe MDL2 Assets" Glyph="&#xE939;" FontSize="20"/>
+                    <TextBlock Text="帮助与反馈" helpers:Loc.Text="SettingsHome.Feedback" FontSize="16" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Button>
+
+            <!-- 界面语言（设置页最下方）：一排旗帜，只显示已适配的语言。
+                 点哪面旗切到哪种语言；当前生效的旗帜带高亮边框。
+                 旗帜数量多了自动换行，每排最多 8 面。 -->
+            <StackPanel x:Name="LanguageSection" Spacing="4" Margin="4,18,4,10">
+                <TextBlock x:Name="LanguageTitle" FontWeight="SemiBold" FontSize="13"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                <helpers:WrapPanel x:Name="LanguageFlagsPanel" HorizontalAlignment="Center"
+                                   Margin="0,6,0,0"/>
+                <TextBlock x:Name="LanguageHint" TextWrapping="Wrap" FontSize="11"
+                           Foreground="Gray" HorizontalAlignment="Center" TextAlignment="Center"/>
+            </StackPanel>
+
+        </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</Page>

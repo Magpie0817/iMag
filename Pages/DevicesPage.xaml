@@ -1,0 +1,232 @@
+<Page
+    x:Class="iMag.Pages.DevicesPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:iMag.Services"
+    xmlns:helpers="using:iMag.Helpers"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d"
+    NavigationCacheMode="Required">
+
+    <!-- 整页滚动：窗口缩得很小时出现滚动条，避免内容被裁切 -->
+    <ScrollViewer VerticalScrollBarVisibility="Auto"
+                  HorizontalScrollBarVisibility="Disabled">
+
+        <Grid Margin="20" RowSpacing="16" MinHeight="480">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <!-- Wi-Fi（无线）连接提示：只读设备信息，其余功能需插数据线 -->
+            <InfoBar x:Name="WifiBar" Grid.Row="0" IsOpen="False"
+                     Severity="Informational"
+                     Title="Wi-Fi 连接：仅支持查看设备信息" helpers:Loc.Title="Devices.WifiBar"
+                     Message="更多功能需要改用 USB 数据线连接。" helpers:Loc.Message="Devices.WifiBar_2"/>
+
+            <!-- 验机数据异常提示条（连接设备后自动比对服务器历史记录） -->
+            <InfoBar x:Name="InspectionBar" Grid.Row="1" IsOpen="False"/>
+
+            <!-- 顶栏：设备选择 + 刷新 -->
+            <StackPanel Orientation="Horizontal" Grid.Row="2" Spacing="12">
+                <ComboBox x:Name="DeviceCombo" MinWidth="300" SelectionChanged="DeviceCombo_SelectionChanged">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="local:DeviceInfo">
+                            <StackPanel>
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <TextBlock Text="{x:Bind DeviceName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                                               Visibility="{x:Bind PlainNameVisibility}"/>
+                                    <TextBlock Text="{x:Bind DeviceName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                                               Foreground="{ThemeResource SystemFillColorSuccessBrush}"
+                                               Visibility="{x:Bind SshNameVisibility}"/>
+                                </StackPanel>
+                                <TextBlock Text="{x:Bind Subtitle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" FontSize="12"/>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+                <Button x:Name="RefreshBtn" Click="Refresh_Click" Content="刷新" helpers:Loc.Text="Devices.RefreshBtn"/>
+                <ProgressRing x:Name="BusyRing" Width="18" Height="18" IsActive="False" Visibility="Collapsed"/>
+                <TextBlock x:Name="StatusText" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+            </StackPanel>
+
+            <!-- 主体 -->
+            <Grid Grid.Row="3" ColumnSpacing="28">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="300"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+
+                <!-- 左：真机模型图 + 操作按钮（去掉圆角框后，整列垂直居中，不再贴顶） -->
+                <StackPanel Grid.Column="0" Spacing="16" VerticalAlignment="Center">
+                    <!-- 真机渲染图：不套圆角卡片背景（iPhone 是竖长比例还行，iPad 横屏会被框在
+                         一个竖长条里，上下各一大块空白，很难看）。高度改为随图片自适应，
+                         并用 MaxHeight 保证 iPhone 这类竖长机型也不会顶到下面文字。 -->
+                    <Grid Width="240" MinHeight="160" HorizontalAlignment="Center">
+                        <Image x:Name="PhoneImage" Stretch="Uniform" MaxHeight="420"
+                               HorizontalAlignment="Center" VerticalAlignment="Center"
+                               ImageFailed="PhoneImage_ImageFailed"/>
+                        <FontIcon x:Name="PhoneFallback" Glyph="&#xE8EA;" FontSize="64"
+                                  Foreground="{ThemeResource AppAccentBrush}"
+                                  HorizontalAlignment="Center" VerticalAlignment="Center"
+                                  Visibility="Collapsed"/>
+                    </Grid>
+
+                    <StackPanel Spacing="4" HorizontalAlignment="Center">
+                        <TextBlock x:Name="PhoneName" FontSize="18" FontWeight="SemiBold" TextAlignment="Center" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="PhoneModel" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextAlignment="Center" TextWrapping="Wrap"/>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="6" Margin="0,6,0,0">
+                            <!-- 充电功率（瓦）：充电时显示，替代原盾牌图标 -->
+                            <TextBlock x:Name="PhonePower" VerticalAlignment="Center" FontSize="14"
+                                       Foreground="{ThemeResource AppAccentBrush}" Visibility="Collapsed"/>
+                            <TextBlock x:Name="PhoneNotCharging" Text="不在充电" helpers:Loc.Text="Devices.PhoneNotCharging" VerticalAlignment="Center"
+                                       FontSize="12" Foreground="Gray" Visibility="Collapsed"/>
+                            <TextBlock x:Name="PhoneBattery" VerticalAlignment="Center" FontSize="16"/>
+                            <FontIcon x:Name="PhoneCharging" Glyph="&#xEA93;" FontSize="15" FontFamily="Segoe MDL2 Assets" Visibility="Collapsed"/>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="12">
+                        <Button x:Name="RestartBtn" Click="Restart_Click" Content="重启" helpers:Loc.Text="Devices.RestartBtn"/>
+                        <Button x:Name="ShutdownBtn" Click="Shutdown_Click" Content="关机" helpers:Loc.Text="Devices.ShutdownBtn"/>
+                    </StackPanel>
+
+                    <!-- 详细信息 / 验机 / 基带检查 -->
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="8">
+                        <Button x:Name="DetailsBtn" Click="Details_Click" Content="详细信息" helpers:Loc.Text="Devices.DetailsBtn"/>
+                        <Button x:Name="VerifyBtn" Click="Verify_Click" Content="验机" helpers:Loc.Text="Devices.VerifyBtn"/>
+                        <Button x:Name="BasebandBtn" Click="Baseband_Click" Content="检查基带" helpers:Loc.Text="Devices.BasebandBtn"/>
+                    </StackPanel>
+                </StackPanel>
+
+                <!-- 右：信息卡 + 两列网格 + 磁盘条 + FMI -->
+                <StackPanel Grid.Column="1" Spacing="16">
+                    <!-- 信息卡 -->
+                    <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                            BorderThickness="1" CornerRadius="12" Padding="20">
+                        <Grid ColumnSpacing="16">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Spacing="4">
+                                <TextBlock x:Name="CardName" FontSize="22" FontWeight="Bold" TextWrapping="Wrap"/>
+                                <!-- 容量 · 颜色，Wi-Fi 链路在末尾补一个无线图标 -->
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <TextBlock x:Name="CardSub" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"/>
+                                    <FontIcon x:Name="CardWifi" Glyph="&#xE701;" FontSize="13"
+                                              FontFamily="Segoe MDL2 Assets"
+                                              Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                              VerticalAlignment="Center" Visibility="Collapsed"/>
+                                </StackPanel>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                <TextBlock x:Name="CardPower" FontSize="14" FontWeight="SemiBold"
+                                           Foreground="{ThemeResource AppAccentBrush}" Visibility="Collapsed"/>
+                                <TextBlock x:Name="CardNotCharging" Text="不在充电" helpers:Loc.Text="Devices.CardNotCharging" FontSize="11"
+                                           Foreground="Gray" VerticalAlignment="Center" Visibility="Collapsed"/>
+                                <TextBlock x:Name="CardBattery" FontSize="22" FontWeight="SemiBold"/>
+                                <FontIcon x:Name="CardChargeIcon" Glyph="&#xEA93;" FontSize="18" FontFamily="Segoe MDL2 Assets" Visibility="Collapsed"/>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <!-- 两列信息网格 -->
+                    <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                            BorderThickness="1" CornerRadius="12" Padding="16">
+                        <StackPanel Spacing="8">
+                            <Grid ColumnSpacing="36">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <ItemsControl Grid.Column="0" x:Name="LeftGrid">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="local:InfoField">
+                                            <!-- 点击/右键都挂在整行上：值 TextBlock 不参与命中测试。
+                                                 以前把 Tapped 挂在 IsTextSelectionEnabled=True 的 TextBlock 上，
+                                                 文本选择会吞掉指针事件，导致「电池信息」「原基带」这些蓝色链接点不动。 -->
+                                            <Grid Margin="0,7" ColumnSpacing="12" Background="Transparent"
+                                                  Tapped="Field_Tapped" DoubleTapped="Field_DoubleTapped"
+                                                  RightTapped="Field_RightTapped">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="78"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Grid.Column="0" Text="{x:Bind LabelText}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                                <TextBlock Grid.Column="1" TextWrapping="Wrap" IsHitTestVisible="False"><Run Text="{x:Bind Value, Mode=OneWay}"/><Run Text="  "/><Run Text="{x:Bind LinkInlineText, Mode=OneWay}" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/></TextBlock>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <ItemsControl Grid.Column="1" x:Name="RightGrid">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="local:InfoField">
+                                            <Grid Margin="0,7" ColumnSpacing="12" Background="Transparent"
+                                                  Tapped="Field_Tapped" DoubleTapped="Field_DoubleTapped"
+                                                  RightTapped="Field_RightTapped">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="78"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Grid.Column="0" Text="{x:Bind LabelText}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                                <TextBlock Grid.Column="1" TextWrapping="Wrap" IsHitTestVisible="False"><Run Text="{x:Bind Value, Mode=OneWay}"/><Run Text="  "/><Run Text="{x:Bind LinkInlineText, Mode=OneWay}" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/></TextBlock>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </Grid>
+                            <!-- FMI 检测中加载条 -->
+                            <ProgressBar x:Name="FmiBar" IsIndeterminate="True" Height="4" Visibility="Collapsed"/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- 磁盘容量条 -->
+                    <Border x:Name="DiskPanel" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                            BorderThickness="1" CornerRadius="12" Padding="16" Visibility="Collapsed">
+                        <StackPanel Spacing="8">
+                            <TextBlock x:Name="DiskText" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                            <ProgressBar x:Name="DiskBar" Height="8"/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- 快捷卡片：内容来自「工具箱 → 主页快捷」（AppSettings.PinnedTools）。
+                         正方形、图标在上文字在下；一个都没有时整排隐藏，不占位。 -->
+                    <ItemsControl x:Name="ShortcutGrid" HorizontalAlignment="Left"
+                                  Visibility="Collapsed">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <helpers:WrapPanel/>
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="local:ToolDef">
+                                <Button Click="Shortcut_Click"
+                                        Width="104" Height="104" Margin="0,0,12,12" Padding="4"
+                                        HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
+                                        CornerRadius="12"
+                                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                        BorderThickness="1"
+                                        ToolTipService.ToolTip="{x:Bind Description}">
+                                    <StackPanel Spacing="8" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                        <FontIcon Glyph="{x:Bind Glyph}" FontSize="24"
+                                                  Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
+                                        <TextBlock Text="{x:Bind Title}" FontSize="13" TextAlignment="Center"
+                                                   TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"/>
+                                    </StackPanel>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Grid>
+        </Grid>
+    </ScrollViewer>
+</Page>

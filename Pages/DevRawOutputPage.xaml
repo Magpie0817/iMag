@@ -1,0 +1,51 @@
+<Page
+    x:Class="iMag.Pages.DevRawOutputPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:helpers="using:iMag.Helpers"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d">
+
+    <!-- 非模态诊断输出页：把设备信息 / 基带 / 验机等流程的“原始过程”实时打印到屏幕。
+         本页不会阻塞任何按钮操作——诊断数据由后台 DiagTracer 持续累积（即使没打开本页也在记录），
+         这里只是把环形缓冲里的文本展示出来，并允许全文复制。
+         布局：顶栏（返回 + 标题 + 操作），下方可滚动只读文本框。 -->
+    <Grid RowDefinitions="Auto,*">
+
+        <!-- 顶栏 -->
+        <Grid Grid.Row="0" Padding="12,10,12,10"
+              ColumnDefinitions="Auto,*,Auto"
+              BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+              BorderThickness="0,0,0,1">
+            <Button x:Name="BackButton" Grid.Column="0" Click="Back_Click"
+                    Background="Transparent" Padding="8,4"
+                    ToolTipService.ToolTip="返回开发人员选项">
+                <FontIcon FontFamily="Segoe MDL2 Assets" Glyph="&#xE72B;" FontSize="16"/>
+            </Button>
+
+            <TextBlock Grid.Column="1" Text="原始诊断输出" helpers:Loc.Text="DevRawOutput.Text.2180ea3e" VerticalAlignment="Center"
+                       FontWeight="SemiBold" FontSize="16" Margin="8,0,0,0"/>
+
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <CheckBox x:Name="AutoScrollCheck" Content="自动滚动到底部" helpers:Loc.Text="DevRawOutput.AutoScrollCheck"
+                          IsChecked="True" Checked="AutoScroll_Changed" Unchecked="AutoScroll_Changed"/>
+                <Button x:Name="CopyButton" Content="复制全部" helpers:Loc.Text="DevRawOutput.CopyButton" Click="Copy_Click"/>
+                <Button x:Name="ClearButton" Content="清空" helpers:Loc.Text="DevRawOutput.ClearButton" Click="Clear_Click"/>
+            </StackPanel>
+        </Grid>
+
+        <!-- 正文：可滚动、可选中复制的原始日志 -->
+        <ScrollViewer x:Name="LogScroll" Grid.Row="1"
+                      VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Auto">
+            <TextBlock x:Name="LogText"
+                       IsTextSelectionEnabled="True"
+                       FontFamily="Consolas, Cascadia Code, Courier New"
+                       FontSize="12"
+                       TextWrapping="NoWrap"
+                       Padding="14,10"
+                       Text="（暂无数据，操作设备时才会产生。）" helpers:Loc.Text="DevRawOutput.LogText"/>
+        </ScrollViewer>
+    </Grid>
+</Page>

@@ -1,0 +1,43 @@
+services:
+  db:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpass
+      MYSQL_DATABASE: imag_server
+      MYSQL_USER: imag
+      MYSQL_PASSWORD: imag_pass
+    volumes:
+      - dbdata:/var/lib/mysql
+      - ./sql/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-prootpass"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  web:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_HOST: db
+      DB_NAME: imag_server
+      DB_USER: imag
+      DB_PASS: imag_pass
+      # 基带对照 JSON 的落盘位置：必须放在可写目录（容器内 www-data 对 docroot 通常不可写，
+      # 否则 imag_basebands_path() 会退回 /tmp，容器一重建数据就没了）。
+      IMAG_BASEBANDS_FILE: /var/lib/imag-data/basebands.json
+      # 请务必修改为你自己的强密码！
+      ADMIN_PASSWORD: changeme
+    ports:
+      # 宿主机端口（左边）改成你空闲的端口即可，避免与已有的 neko 等服务冲突。
+      # 容器内部固定 80，无需改动。
+      - "8090:80"
+    volumes:
+      - ./php:/var/www/html
+      # 基带 / 设备配置等运行期数据的可写目录（与 php/ 分开，避免给 docroot 写权限）
+      - ./data:/var/lib/imag-data
+
+volumes:
+  dbdata:

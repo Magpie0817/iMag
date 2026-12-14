@@ -1,0 +1,45 @@
+# Visual Studio / .NET
+.vs/
+**/bin/
+**/obj/
+TestResults/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# 打包产物与签名材料
+AppPackages*/
+*.msix
+*.msixupload
+*.msixsym
+*.appx
+*.appxupload
+*.appinstaller
+*.pfx
+*.p12
+
+# 固件 / 大文件 / 本地工具包
+*.ipsw
+*.zip
+
+# 本地日志与缓存
+*.log
+*.tmp
+*.cache
+*.bak
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# 服务端运行期数据与页面产物
+Server/gh-pages/
+Server/data/
+Server/php/dl/**/*.zip
+**/__pycache__/
+*.pyc
+
+# 已独立开源的驱动源码（https://github.com/Magpie0817/imagxhci）
+native/imagxhci/
+# Apple 专有运行时组件（不随仓库分发）
+native/AppleADI/

@@ -1,0 +1,46 @@
+[Version]
+Signature="$Windows NT$"
+Class=USBDevice
+ClassGuid={88BAE032-5A81-49f0-BC3D-A4FF138216D6}
+Provider=%ProviderName%
+CatalogFile=imagdfuk.cat
+DriverVer=01/01/2026,1.0.0.0
+
+[Manufacturer]
+%ProviderName%=ImagDfuK,NTamd64
+
+[ImagDfuK.NTamd64]
+%DeviceName%=ImagDfuK_Install, USB\VID_05AC&PID_1227
+%DeviceName%=ImagDfuK_Install, USB\VID_05AC&PID_1222
+%DeviceName%=ImagDfuK_Install, USB\VID_05AC&PID_1280
+%DeviceName%=ImagDfuK_Install, USB\VID_05AC&PID_1281
+%DeviceName%=ImagDfuK_Install, USB\VID_05AC&PID_1283
+%DeviceName%=ImagDfuK_Install, USB\VID_05AC&PID_1338
+%DeviceName%=ImagDfuK_Install, USB\VID_05AC&PID_4141
+
+[ImagDfuK_Install.NT]
+CopyFiles=ImagDfuK_Copy
+
+[ImagDfuK_Install.NT.Services]
+AddService=libusbK,2,ImagDfuK_Service
+
+[ImagDfuK_Service]
+DisplayName=%ServiceName%
+ServiceType=1
+StartType=3
+ErrorControl=1
+ServiceBinary=%12%\libusbK.sys
+
+[ImagDfuK_Copy]
+libusbK.sys
+
+[ImagDfuK_Install.NT.HW]
+AddReg=ImagDfuK_AddReg
+
+[ImagDfuK_AddReg]
+HKR,,DeviceInterfaceGUIDs,0x10000,"{DF1FA112-0BD5-438B-871A-B7D27947ED1C}"
+
+[Strings]
+ProviderName="iMag"
+DeviceName="Apple Mobile Device (DFU/Recovery)"
+ServiceName="libusbK USB Driver"

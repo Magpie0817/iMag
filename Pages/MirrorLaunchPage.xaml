@@ -1,0 +1,18 @@
+<Page
+    x:Class="iMag.Pages.MirrorLaunchPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:iMag.Pages"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d"
+    Background="{ThemeResource LayerFillColorDefaultBrush}">
+
+    <!--
+        这个 XAML 头不能省，页面里也确实没有别的东西：
+        Frame.Navigate 只认经 XAML 编译器注册过的页面类型，完全用代码写的 Page
+        会在 Microsoft.ui.xaml.dll 的 ActivationAPI::ActivateInstance 里空指针，
+        抛 AccessViolationException（没有托管堆栈，进程直接没）。
+        界面仍由 code-behind 构建，这里只负责让类型进 XamlTypeInfo。
+    -->
+</Page>

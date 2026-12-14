@@ -1,0 +1,239 @@
+﻿<Page
+    x:Class="iMag.Pages.CloudCheckPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:helpers="using:iMag.Helpers"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d">
+
+    <Grid Margin="20" RowSpacing="12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- 顶部 -->
+        <Grid ColumnSpacing="12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <Button x:Name="BackBtn" Click="Back_Click" Width="44" Height="36"
+                    ToolTipService.ToolTip="返回">
+                <FontIcon Glyph="&#xE72B;" FontSize="14"/>
+            </Button>
+            <TextBlock Grid.Column="1" Text="云验机" helpers:Loc.Text="CloudCheck.Text.14e232f7" FontSize="22" FontWeight="Bold"
+                       VerticalAlignment="Center"/>
+            <TextBlock Grid.Column="2" x:Name="SubTitle" VerticalAlignment="Center"
+                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text=""/>
+        </Grid>
+
+        <!-- ===== 首页：两个入口 ===== -->
+        <Grid x:Name="HomePane" Grid.Row="1">
+            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="20">
+                <StackPanel Orientation="Horizontal" Spacing="16">
+                    <Button x:Name="UploadEntry" Click="UploadEntry_Click"
+                            Width="300" Height="176" Padding="22" CornerRadius="12"
+                            HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top">
+                        <StackPanel Spacing="10">
+                            <FontIcon Glyph="&#xE898;" FontSize="30" HorizontalAlignment="Left"
+                                      Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
+                            <TextBlock Text="上传云验机" helpers:Loc.Text="CloudCheck.Text.8c348881" FontSize="17" FontWeight="SemiBold"/>
+                            <TextBlock Text="读取设备主页信息与验机报告，连同自选图片上传到服务器，生成 6 位查看码。" helpers:Loc.Text="CloudCheck.Text.0df1ef68"
+                                       FontSize="12" TextWrapping="Wrap"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                        </StackPanel>
+                    </Button>
+
+                    <Button x:Name="ViewEntry" Click="ViewEntry_Click"
+                            Width="300" Height="176" Padding="22" CornerRadius="12"
+                            HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top">
+                        <StackPanel Spacing="10">
+                            <FontIcon Glyph="&#xE721;" FontSize="30" HorizontalAlignment="Left"
+                                      Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
+                            <TextBlock Text="查看验机" helpers:Loc.Text="CloudCheck.Text.0b6455e8" FontSize="17" FontWeight="SemiBold"/>
+                            <TextBlock Text="输入对方发来的 6 位查看码，查看那台设备的完整信息、验机报告与图片。" helpers:Loc.Text="CloudCheck.Text.7474dbab"
+                                       FontSize="12" TextWrapping="Wrap"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+
+                <TextBlock Text="上传的记录会列在账号主页的「云验机」里，可随时改可见期或删除。" helpers:Loc.Text="CloudCheck.Text.d65c4eb9"
+                           FontSize="12" HorizontalAlignment="Center"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+            </StackPanel>
+        </Grid>
+
+        <!-- ===== 上传 ===== -->
+        <ScrollViewer x:Name="UploadPane" Grid.Row="1" Visibility="Collapsed"
+                      VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled" HorizontalAlignment="Stretch">
+            <StackPanel Spacing="14" HorizontalAlignment="Stretch">
+
+                <!-- 上传要登录：查看别人的报告不需要 -->
+                <InfoBar x:Name="LoginTip" IsOpen="False" IsClosable="False"
+                         Severity="Informational"
+                         Title="上传需要登录账号" helpers:Loc.Title="CloudCheck.LoginTip"
+                         Message="查看别人的报告不需要登录。上传的记录会挂到你的账号下，方便随时改可见期或删除。" helpers:Loc.Message="CloudCheck.LoginTip_2">
+                    <InfoBar.ActionButton>
+                        <Button Content="去登录" helpers:Loc.Text="CloudCheck.Content.1629e2d9" Click="GoLogin_Click"/>
+                    </InfoBar.ActionButton>
+                </InfoBar>
+
+                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                        BorderThickness="1" CornerRadius="10" Padding="16">
+                    <StackPanel Spacing="10">
+                        <Grid>
+                            <TextBlock Text="设备信息" helpers:Loc.Text="CloudCheck.Text.d111f8db" FontWeight="SemiBold"/>
+                            <TextBlock x:Name="DeviceFieldCount" HorizontalAlignment="Right" FontSize="12"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text=""/>
+                        </Grid>
+                        <Grid x:Name="DeviceInfoGrid" ColumnSpacing="24" RowSpacing="2"/>
+                    </StackPanel>
+                </Border>
+
+                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                        BorderThickness="1" CornerRadius="10" Padding="16">
+                    <StackPanel Spacing="10">
+                        <TextBlock Text="验机报告" helpers:Loc.Text="CloudCheck.Text.d0ac4c87" FontWeight="SemiBold"/>
+                        <TextBlock x:Name="ReportHint" TextWrapping="Wrap" FontSize="12"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                   Text="正在读取设备…" helpers:Loc.Text="CloudCheck.ReportHint"/>
+                    </StackPanel>
+                </Border>
+
+                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                        BorderThickness="1" CornerRadius="10" Padding="16">
+                    <StackPanel Spacing="10">
+                        <Grid>
+                            <TextBlock Text="图片" helpers:Loc.Text="CloudCheck.Text.002cf641" FontWeight="SemiBold"/>
+                            <TextBlock x:Name="ImageCount" HorizontalAlignment="Right" FontSize="12"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="0 / 8"/>
+                        </Grid>
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button x:Name="AddImageBtn" Content="添加图片" helpers:Loc.Text="CloudCheck.AddImageBtn" Click="AddImage_Click"/>
+                            <Button x:Name="ClearImageBtn" Content="清空" helpers:Loc.Text="CloudCheck.ClearImageBtn" Click="ClearImage_Click"/>
+                        </StackPanel>
+                        <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"
+                                      HorizontalScrollMode="Enabled" VerticalScrollMode="Disabled">
+                            <StackPanel x:Name="ImageStrip" Orientation="Horizontal" Spacing="8"/>
+                        </ScrollViewer>
+                        <TextBlock Text="最多 8 张，单张不超过 2 MB。保持原始尺寸，不做裁剪。" helpers:Loc.Text="CloudCheck.Text.cbe56743" FontSize="12"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                    </StackPanel>
+                </Border>
+
+                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                        BorderThickness="1" CornerRadius="10" Padding="16">
+                    <StackPanel Spacing="10">
+                        <TextBlock Text="可见时间" helpers:Loc.Text="CloudCheck.Text.6376d254" FontWeight="SemiBold"/>
+                        <ComboBox x:Name="TtlCombo" MinWidth="220"
+                                  SelectionChanged="Ttl_SelectionChanged">
+                            <ComboBoxItem Content="1 天" helpers:Loc.Text="CloudCheck.Content.000d3e42"/>
+                            <ComboBoxItem Content="7 天" helpers:Loc.Text="CloudCheck.Content.000ed078"/>
+                            <ComboBoxItem Content="14 天" helpers:Loc.Text="CloudCheck.Content.069ee208"/>
+                            <ComboBoxItem Content="30 天" helpers:Loc.Text="CloudCheck.Content.06e2711a"/>
+                            <ComboBoxItem Content="自定义" helpers:Loc.Text="CloudCheck.Content.2233fd51"/>
+                        </ComboBox>
+                        <StackPanel x:Name="CustomTtlRow" Orientation="Horizontal" Spacing="8"
+                                    Visibility="Collapsed">
+                            <NumberBox x:Name="TtlNumber" Value="6" Minimum="1" Maximum="180"
+                                       SpinButtonPlacementMode="Compact" Width="120"/>
+                            <ComboBox x:Name="TtlUnit" SelectedIndex="0" MinWidth="100">
+                                <ComboBoxItem Content="小时" helpers:Loc.Text="CloudCheck.Content.002f81a3"/>
+                                <ComboBoxItem Content="天" helpers:Loc.Text="CloudCheck.Content.00005929"/>
+                            </ComboBox>
+                            <TextBlock VerticalAlignment="Center" FontSize="12"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                       Text="最短 1 小时，最长 180 天" helpers:Loc.Text="CloudCheck.Text.18bb6c24"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <StackPanel Orientation="Horizontal" Spacing="12">
+                    <Button x:Name="UploadBtn" Content="上传并生成查看码" helpers:Loc.Text="CloudCheck.UploadBtn" Style="{StaticResource AccentButtonStyle}"
+                            Click="Upload_Click" IsEnabled="False"/>
+                    <ProgressRing x:Name="UploadRing" IsActive="False" Width="20" Height="20"
+                                  VerticalAlignment="Center"/>
+                </StackPanel>
+
+                <TextBlock x:Name="StatusText" TextWrapping="Wrap" FontSize="12"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text=""/>
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- ===== 查看：输入码 ===== -->
+        <ScrollViewer x:Name="ViewPane" Grid.Row="1" Visibility="Collapsed"
+                      VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled" HorizontalAlignment="Stretch">
+            <StackPanel Spacing="14" HorizontalAlignment="Stretch">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <TextBox x:Name="CodeInput" Width="180" MaxLength="6"
+                             PlaceholderText="6 位查看码" helpers:Loc.Placeholder="CloudCheck.CodeInput" FontFamily="Consolas" FontSize="16"
+                             CharacterCasing="Upper"/>
+                    <Button x:Name="QueryBtn" Content="查看" helpers:Loc.Text="CloudCheck.QueryBtn" Style="{StaticResource AccentButtonStyle}"
+                            Click="Query_Click"/>
+                    <ProgressRing x:Name="QueryRing" IsActive="False" Width="20" Height="20"
+                                  VerticalAlignment="Center"/>
+                </StackPanel>
+
+                <TextBlock x:Name="QueryStatus" TextWrapping="Wrap" FontSize="12"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text=""/>
+
+                <StackPanel x:Name="ResultPanel" Spacing="14"/>
+
+                <Button x:Name="ClearCacheBtn" Content="清空本机图片缓存" helpers:Loc.Text="CloudCheck.ClearCacheBtn" Click="ClearCache_Click"
+                        HorizontalAlignment="Left" Visibility="Collapsed"/>
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- ===== 提取码：整页只显示码 ===== -->
+        <Grid x:Name="CodePane" Grid.Row="1" Visibility="Collapsed">
+            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="14"
+                        MaxWidth="620">
+                <FontIcon Glyph="&#xE73E;" FontSize="34" HorizontalAlignment="Center"
+                          Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
+                <TextBlock Text="上传完成" helpers:Loc.Text="CloudCheck.Text.89e3a4e2" FontSize="20" FontWeight="SemiBold"
+                           HorizontalAlignment="Center"/>
+
+                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                        BorderThickness="1" CornerRadius="12" Padding="40,18"
+                        HorizontalAlignment="Center">
+                    <TextBlock x:Name="CodeText" FontSize="46" FontWeight="Bold"
+                               FontFamily="Consolas" CharacterSpacing="140"
+                               IsTextSelectionEnabled="True" HorizontalAlignment="Center"/>
+                </Border>
+
+                <TextBlock x:Name="ExpireText" FontSize="12" HorizontalAlignment="Center"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                <TextBlock Text="把 6 位码或分享链接发给对方：在 iMag 里输入查看码，或在浏览器里打开 imag:// 链接，都能看到这份报告。" helpers:Loc.Text="CloudCheck.Text.e6036d5e"
+                           FontSize="12" HorizontalAlignment="Center" TextWrapping="Wrap"
+                           TextAlignment="Center" MaxWidth="560"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+
+                <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Center" Margin="0,6,0,0">
+                    <Button Content="复制查看码" helpers:Loc.Text="CloudCheck.Content.481e687e" Style="{StaticResource AccentButtonStyle}"
+                            Click="CopyCode_Click"/>
+                    <Button Content="复制分享链接" helpers:Loc.Text="CloudCheck.Content.eeccd531" Click="CopyLink_Click"/>
+                    <Button Content="生成分享图" helpers:Loc.Text="CloudCheck.Content.1df95534" Click="ShareImage_Click"/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Center">
+                    <Button Content="查看这份数据" helpers:Loc.Text="CloudCheck.Content.33d9e660" Click="ViewThisCode_Click"/>
+                    <Button Content="再传一份" helpers:Loc.Text="CloudCheck.Content.02532a7c" Click="UploadEntry_Click"/>
+                </StackPanel>
+
+                <TextBlock x:Name="CodeHint" FontSize="12" HorizontalAlignment="Center"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text=""/>
+            </StackPanel>
+        </Grid>
+    </Grid>
+</Page>

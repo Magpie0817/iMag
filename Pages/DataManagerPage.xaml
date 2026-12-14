@@ -1,0 +1,338 @@
+<Page
+    x:Class="iMag.Pages.DataManagerPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:helpers="using:iMag.Helpers"
+    xmlns:services="using:iMag.Services"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d">
+
+    <Page.Resources>
+        <!-- 相册行：名称 + 数量，选中时整行高亮（贴近爱思助手的相册树） -->
+        <DataTemplate x:Key="AlbumTemplate" x:DataType="services:PhotoAlbum">
+            <Grid Height="34" ColumnSpacing="8" Padding="8,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <FontIcon Grid.Column="0" FontSize="14" Glyph="{x:Bind Glyph}" VerticalAlignment="Center"
+                          Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                <TextBlock Grid.Column="1" Text="{x:Bind Name}" FontSize="13" VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis"/>
+                <TextBlock Grid.Column="2" Text="{x:Bind CountText}" FontSize="12" VerticalAlignment="Center"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+            </Grid>
+        </DataTemplate>
+
+        <!-- 文件列表的一行：字形 + 名称 + 体积 + 修改时间 -->
+        <DataTemplate x:Key="FileEntryTemplate" x:DataType="services:DeviceFileEntry">
+            <Grid ColumnSpacing="10" Padding="2,4">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="22"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="96"/>
+                    <ColumnDefinition Width="140"/>
+                </Grid.ColumnDefinitions>
+                <FontIcon Grid.Column="0" Glyph="{x:Bind Glyph}" FontSize="15"
+                          Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="1" Text="{x:Bind Name}" FontSize="13" VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis"/>
+                <TextBlock Grid.Column="2" Text="{x:Bind SizeText}" FontSize="12" Opacity="0.75"
+                           VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="3" Text="{x:Bind TimeText}" FontSize="12" Opacity="0.75"
+                           VerticalAlignment="Center"/>
+            </Grid>
+        </DataTemplate>
+
+        <!-- 缩略图卡片：缩略图 + 文件名 + 大小（视频带「视频」角标，动态照片带「动态」角标） -->
+        <DataTemplate x:Key="PhotoTemplate" x:DataType="services:PhotoTile">            <Grid Width="150" Height="168" Margin="2" RowSpacing="6">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="132"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <!-- 时间轴分组标题：每月第一块。网格里无法跨列，所以标题占一格。 -->
+                <Border Grid.RowSpan="2" Visibility="{x:Bind HeaderVisibility}" CornerRadius="6"
+                        Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}">
+                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="4">
+                        <TextBlock Text="{x:Bind HeaderText}" FontSize="15" FontWeight="SemiBold"
+                                   TextAlignment="Center" TextWrapping="Wrap" MaxWidth="130"/>
+                        <Border Height="1" Width="36" Background="{ThemeResource DividerStrokeColorDefaultBrush}"
+                                HorizontalAlignment="Center"/>
+                    </StackPanel>
+                </Border>
+
+                <Grid Grid.RowSpan="2" Visibility="{x:Bind PhotoVisibility}">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="132"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <Border Grid.Row="0" CornerRadius="6" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
+                        <Grid>
+                            <Image Source="{x:Bind Thumb, Mode=OneWay}" Stretch="UniformToFill"
+                                   HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
+                            <!-- 还没取到缩略图时的占位字形 -->
+                            <FontIcon Glyph="{x:Bind PlaceholderGlyph}" FontSize="26"
+                                      Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                      HorizontalAlignment="Center" VerticalAlignment="Center"
+                                      Visibility="{x:Bind PlaceholderVisibility, Mode=OneWay}"/>
+                            <Border HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="4"
+                                    Background="#99000000" CornerRadius="4" Padding="4,1"
+                                    Visibility="{x:Bind BadgeVisibility}">
+                                <TextBlock Text="{x:Bind BadgeText}" FontSize="10" Foreground="White"/>
+                            </Border>
+                        </Grid>
+                    </Border>
+
+                    <StackPanel Grid.Row="1" Spacing="1">
+                        <TextBlock Text="{x:Bind Photo.Name}" FontSize="11" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Text="{x:Bind SizeText, Mode=OneWay}" FontSize="10"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                    </StackPanel>
+                </Grid>
+            </Grid>
+        </DataTemplate>
+    </Page.Resources>
+
+    <Grid Margin="12,10,12,8">
+        <Grid x:Name="PhotoView" ColumnSpacing="12"
+              AllowDrop="True" DragEnter="PhotoView_DragEnter"
+              DragOver="PhotoView_DragOver" DragLeave="PhotoView_DragLeave"
+              Drop="PhotoView_Drop">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition x:Name="AlbumColumn" Width="216"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- 左：相册列表（只在「照片」页显示；视频页平铺全部视频） -->
+            <Border x:Name="AlbumPanel" Grid.Column="0" CornerRadius="8" Padding="4"
+                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                <Grid RowSpacing="6">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    <TextBlock Text="相册" helpers:Loc.Text="DataManager.Text.003d3274" FontSize="12" FontWeight="SemiBold" Margin="8,6,8,0"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                    <ListView x:Name="AlbumList" Grid.Row="1"
+                              ItemTemplate="{StaticResource AlbumTemplate}"
+                              SelectionMode="Single"
+                              SelectionChanged="AlbumList_SelectionChanged"
+                              Padding="0"/>
+                </Grid>
+            </Border>
+
+            <!-- 右：工具栏 + 缩略图 -->
+            <Grid Grid.Column="1" RowSpacing="8">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <Grid Grid.Row="0" ColumnSpacing="8">
+                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <Button x:Name="ImportButton" Content="导入照片" helpers:Loc.Text="DataManager.ImportButton" Click="Import_Click" Padding="12,5,12,5"/>
+                        <Button Content="导出所选" helpers:Loc.Text="DataManager.Content.6904a427" Click="Export_Click" Padding="12,5,12,5"/>
+                        <Button Content="删除所选" helpers:Loc.Text="DataManager.Content.28b9a5ad" Click="Delete_Click" Padding="12,5,12,5"/>
+                        <Button Content="全选" helpers:Loc.Text="DataManager.Content.002a3841" Click="SelectAll_Click" Padding="12,5,12,5"/>
+                        <Button Content="刷新" helpers:Loc.Text="DataManager.Content.002a77d5" Click="Refresh_Click" Padding="12,5,12,5"/>
+                        <TextBlock x:Name="SelectionText" VerticalAlignment="Center" FontSize="12"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                    </StackPanel>
+
+                    <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right"
+                                VerticalAlignment="Center">
+                        <!-- 过程/错误提示（只在有内容时出现，页面上不长期占一行） -->
+                        <TextBlock x:Name="StatusText" FontSize="11" Visibility="Collapsed"
+                                   MaxWidth="360" VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                        <Button x:Name="LoadMoreButton" Content="加载更多" helpers:Loc.Text="DataManager.LoadMoreButton" Click="LoadMore_Click"
+                                Visibility="Collapsed" Padding="12,4,12,4"/>
+                    </StackPanel>
+                </Grid>
+
+                <GridView x:Name="PhotoGrid" Grid.Row="1"
+                          ItemTemplate="{StaticResource PhotoTemplate}"
+                          SelectionMode="Multiple"
+                          IsItemClickEnabled="False"
+                          CanDragItems="True"
+                          DragItemsStarting="PhotoGrid_DragItemsStarting"
+                          DragStarting="PhotoGrid_DragStarting"
+                          DragItemsCompleted="PhotoGrid_DragItemsCompleted"
+                          DoubleTapped="PhotoGrid_DoubleTapped"
+                          SelectionChanged="PhotoGrid_SelectionChanged"
+                          Padding="0">
+                    <GridView.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <ItemsWrapGrid Orientation="Horizontal" MaximumRowsOrColumns="0"/>
+                        </ItemsPanelTemplate>
+                    </GridView.ItemsPanel>
+                </GridView>
+
+                <!-- 长按播放：动态照片按住不放时，在卡片原位播放它的视频分量，松手即停。
+                     只用一个播放器，跟着被按住的那张卡片定位，不给每张卡都建 MediaPlayerElement。 -->
+                <Canvas x:Name="LiveHoldLayer" Grid.Row="1" IsHitTestVisible="False"
+                        Visibility="Collapsed">
+                    <Border x:Name="LiveHoldCard" CornerRadius="6" Background="Black">
+                        <Grid>
+                            <Image x:Name="LiveHoldStill" Stretch="UniformToFill"/>
+                            <MediaPlayerElement x:Name="LiveHoldPlayer"
+                                                AreTransportControlsEnabled="False" AutoPlay="True"
+                                                Stretch="UniformToFill"/>
+                            <ProgressRing x:Name="LiveHoldRing" IsActive="False"
+                                          Width="28" Height="28"
+                                          HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            <Border x:Name="LiveHoldHintBox" Background="#88000000" CornerRadius="4"
+                                    Padding="6,2" Margin="0,0,0,8"
+                                    HorizontalAlignment="Center" VerticalAlignment="Bottom"
+                                    Visibility="Collapsed">
+                                <TextBlock x:Name="LiveHoldHint" FontSize="10" Foreground="White"/>
+                            </Border>
+                        </Grid>
+                    </Border>
+                </Canvas>
+
+                <!-- 拖入提示：平时不占位，拖动经过时才出现 -->
+                <Border x:Name="DropHint" Grid.Row="1" Visibility="Collapsed"
+                        Background="#CC1F6FEB" CornerRadius="8" IsHitTestVisible="False"
+                        HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Margin="6">
+                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8">
+                        <FontIcon Glyph="&#xE896;" FontSize="34" Foreground="White"/>
+                        <TextBlock x:Name="DropHintText" Text="松开即可导入" helpers:Loc.Text="DataManager.DropHintText" Foreground="White"
+                                   FontSize="14" HorizontalAlignment="Center"/>
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </Grid>
+
+        <!-- ===== 文件（已越狱设备）：整机目录浏览与管理 =====
+             只有拿到根域 AFC 的设备才会露出这个页签；系统分区只允许查看，
+             删除 / 改名 / 新建都会被本地保护拦下。 -->
+        <Grid x:Name="FileView" Visibility="Collapsed" RowSpacing="8">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <Grid Grid.Row="0" ColumnSpacing="8">
+                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <Button x:Name="FileUploadBtn" Content="上传" helpers:Loc.Text="DataManager.FileUploadBtn" Click="FileUpload_Click" Padding="12,5,12,5"/>
+                    <Button Content="下载" helpers:Loc.Text="DataManager.Content.00287f1e" Click="FileDownload_Click" Padding="12,5,12,5"/>
+                    <Button x:Name="FileNewFolderBtn" Content="新建文件夹" helpers:Loc.Text="DataManager.FileNewFolderBtn" Click="FileNewFolder_Click" Padding="12,5,12,5"/>
+                    <Button x:Name="FileRenameBtn" Content="重命名" helpers:Loc.Text="DataManager.FileRenameBtn" Click="FileRename_Click" Padding="12,5,12,5"/>
+                    <Button x:Name="FileDeleteBtn" Content="删除" helpers:Loc.Text="DataManager.FileDeleteBtn" Click="FileDelete_Click" Padding="12,5,12,5"/>
+                    <Button Content="刷新" helpers:Loc.Text="DataManager.Content.002a77d5" Click="FileRefresh_Click" Padding="12,5,12,5"/>
+                    <TextBlock x:Name="FileSelectionText" VerticalAlignment="Center" FontSize="12"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                </StackPanel>
+
+                <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right"
+                            VerticalAlignment="Center">
+                    <Button Content="撤销删除" helpers:Loc.Text="DataManager.Content.a3791d10" Click="FileRestore_Click" Padding="12,5,12,5"/>
+                    <Button Content="回收站" helpers:Loc.Text="DataManager.Content.16f36d49" Click="FileTrash_Click" Padding="12,5,12,5"/>
+                    <Button Content="清空回收站" helpers:Loc.Text="DataManager.Content.bc63a4bc" Click="FileEmptyTrash_Click" Padding="12,5,12,5"/>
+                    <Button Content="上一级" helpers:Loc.Text="DataManager.Content.1497c501" Click="FileUp_Click" Padding="12,5,12,5"/>
+                </StackPanel>
+            </Grid>
+
+            <Grid Grid.Row="1" ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBox x:Name="FilePathBox" FontFamily="Consolas" FontSize="12"
+                         PlaceholderText="/" KeyDown="FilePathBox_KeyDown"/>
+                <Button Grid.Column="1" Content="前往" helpers:Loc.Text="DataManager.Content.002a7ce7" Click="FileGo_Click" Padding="14,5,14,5"/>
+                <TextBlock x:Name="FileStatus" Grid.Column="2" FontSize="11" MaxWidth="320"
+                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Visibility="Collapsed"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+            </Grid>
+
+            <Grid Grid.Row="2">
+                <Grid RowSpacing="0">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <Grid Grid.Row="0" ColumnSpacing="10" Padding="10,0,10,6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="22"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="96"/>
+                            <ColumnDefinition Width="140"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="1" Text="名称" helpers:Loc.Text="DataManager.Text.002b7c97" FontSize="11" Opacity="0.6"/>
+                        <TextBlock Grid.Column="2" Text="体积" helpers:Loc.Text="DataManager.Text.00291168" FontSize="11" Opacity="0.6"/>
+                        <TextBlock Grid.Column="3" Text="修改时间" helpers:Loc.Text="DataManager.Text.d08d37f1" FontSize="11" Opacity="0.6"/>
+                    </Grid>
+
+                    <ListView x:Name="FileList" Grid.Row="1"
+                              ItemTemplate="{StaticResource FileEntryTemplate}"
+                              SelectionMode="Extended"
+                              IsItemClickEnabled="False"
+                              DoubleTapped="FileList_DoubleTapped"
+                              SelectionChanged="FileList_SelectionChanged"/>
+                </Grid>
+
+                <TextBlock x:Name="FileEmpty" Visibility="Collapsed" TextWrapping="Wrap"
+                           TextAlignment="Center" HorizontalAlignment="Center" VerticalAlignment="Center"
+                           MaxWidth="520" Opacity="0.8" Margin="20"/>
+            </Grid>
+        </Grid>
+
+        <!-- ===== 预览浮层（图片在内存里解码，视频按需落到本机缓存） =====
+             PreviewLayer 是遮罩、PreviewCard 是内容：进出动画对 Card 做缩放，
+             对 Layer 只做透明度，和 ContentDialog 的节奏一致（见 AnimationHelper.DialogIn）。 -->
+        <Grid x:Name="PreviewLayer" Visibility="Collapsed" Background="#E6000000">
+            <Grid x:Name="PreviewCard" Margin="24" RowSpacing="10">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+                <Grid Grid.Row="0" ColumnSpacing="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="PreviewTitle" Grid.Column="0" Foreground="White" FontSize="14"
+                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <!-- 动态照片才有：把它的视频分量放一遍 -->
+                        <Button x:Name="PlayLiveButton" Content="播放动态" helpers:Loc.Text="DataManager.PlayLiveButton" Visibility="Collapsed"
+                                Click="PlayLive_Click" Padding="12,4,12,4"/>
+                        <Button Content="关闭" helpers:Loc.Text="DataManager.Content.002a43c6" Click="ClosePreview_Click" Padding="14,4,14,4"/>
+                    </StackPanel>
+                </Grid>
+                <!-- 预览图放在 ScrollViewer 里：ZoomMode 自带 Ctrl+滚轮 / 触控板捏合缩放，
+                     放大后可直接拖动平移；双击在 1x / 2.5x 之间切换。
+                     MaxWidth/MaxHeight 由 SizeChanged 拉到视口大小，保证 1x 时整张适配窗口。 -->
+                <ScrollViewer x:Name="PreviewScroller" Grid.Row="1"
+                              ZoomMode="Enabled" MinZoomFactor="1" MaxZoomFactor="8"
+                              HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollMode="Enabled" VerticalScrollMode="Enabled"
+                              SizeChanged="PreviewScroller_SizeChanged">
+                    <Image x:Name="PreviewImage" Stretch="Uniform"
+                           HorizontalAlignment="Center" VerticalAlignment="Center"
+                           DoubleTapped="PreviewImage_DoubleTapped"
+                           PointerPressed="PreviewImage_PointerPressed"
+                           PointerReleased="PreviewImage_PointerReleased"
+                           PointerCanceled="PreviewImage_PointerCanceled"
+                           PointerCaptureLost="PreviewImage_PointerCaptureLost"/>
+                </ScrollViewer>
+                <MediaPlayerElement x:Name="PreviewPlayer" Grid.Row="1" Visibility="Collapsed"
+                                    AreTransportControlsEnabled="True" AutoPlay="True"
+                                    Stretch="Uniform"/>
+                <ProgressRing x:Name="PreviewRing" Grid.Row="1" IsActive="False"
+                              Width="40" Height="40" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Grid>
+        </Grid>
+    </Grid>
+</Page>

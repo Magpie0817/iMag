@@ -1,0 +1,137 @@
+<Window x:Class="iMag.MirrorApp.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="实时屏幕"
+        Width="1040" Height="820" MinWidth="760" MinHeight="560"
+        Background="{StaticResource PageBrush}"
+        Foreground="{StaticResource TextBrush}"
+        WindowStartupLocation="CenterScreen"
+        UseLayoutRounding="True"
+        TextOptions.TextFormattingMode="Display"
+        FontFamily="Segoe UI, Microsoft YaHei UI"
+        Loaded="Window_Loaded"
+        Closing="Window_Closing"
+        PreviewKeyDown="Window_PreviewKeyDown"
+        PreviewKeyUp="Window_PreviewKeyUp">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- 工具条：主按钮在左，次要动作缩成右端的文字按钮，中间留白 -->
+        <Border Grid.Row="0" Background="{StaticResource PageBrush}"
+                BorderBrush="{StaticResource StrokeBrush}" BorderThickness="0,0,0,1"
+                Padding="12,9">
+            <Grid>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
+                    <Button x:Name="ShotToFileBtn" Style="{StaticResource ToolButton}"
+                            Margin="0,0,8,0" Click="ShotToFile_Click" IsEnabled="False"
+                            ToolTip="把当前画面存到「图片\iMag 截图」（Ctrl+S）">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="13" Text="&#xE722;"
+                                       VerticalAlignment="Center" Margin="0,0,6,0"/>
+                            <TextBlock Text="截图到本地" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+
+                    <Button x:Name="ShotToClipBtn" Style="{StaticResource ToolButton}"
+                            Margin="0,0,8,0" Click="ShotToClip_Click" IsEnabled="False"
+                            ToolTip="把当前画面放进剪贴板（Ctrl+C）">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="13" Text="&#xE8C8;"
+                                       VerticalAlignment="Center" Margin="0,0,6,0"/>
+                            <TextBlock Text="截图到剪贴板" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+
+                    <Button x:Name="OpenShotsBtn" Style="{StaticResource ToolButton}"
+                            Margin="0,0,8,0" Click="OpenShots_Click"
+                            ToolTip="在资源管理器里打开截图目录">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="13" Text="&#xE838;"
+                                       VerticalAlignment="Center" Margin="0,0,6,0"/>
+                            <TextBlock Text="打开截图目录" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+
+                    <Button x:Name="FullScreenBtn" Style="{StaticResource ToolButton}"
+                            Margin="0,0,8,0" Click="FullScreen_Click"
+                            ToolTip="铺满整个屏幕（F11，Esc 退出）">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="13" Text="&#xE740;"
+                                       VerticalAlignment="Center" Margin="0,0,6,0"/>
+                            <TextBlock Text="全屏" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+
+                    <Button x:Name="RotateBtn" Style="{StaticResource ToolButton}"
+                            Click="Rotate_Click"
+                            ToolTip="画面旋转 90 度（R）">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="13" Text="&#xE7AD;"
+                                       VerticalAlignment="Center" Margin="0,0,6,0"/>
+                            <TextBlock Text="横屏" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <Button x:Name="BoostBtn" Style="{StaticResource LinkButton}" Content="高帧率"
+                            Margin="0,0,2,0" Click="Boost_Click"
+                            ToolTip="设备越狱后装 VNC 插件：帧率更高，并且可以用鼠标键盘反向操作"/>
+                    <Button x:Name="PauseBtn" Style="{StaticResource LinkButton}" Content="暂停"
+                            Click="Pause_Click" ToolTip="暂停取帧（空格）"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- 画面区：白底，只放画面本身，周围留白 -->
+        <Grid Grid.Row="1" Background="{StaticResource PageBrush}">
+            <Image x:Name="Preview" Stretch="Uniform" Margin="18,14"
+                   RenderOptions.BitmapScalingMode="HighQuality"
+                   SizeChanged="Preview_SizeChanged"
+                   MouseDown="Preview_MouseDown"
+                   MouseMove="Preview_MouseMove"
+                   MouseUp="Preview_MouseUp"
+                   MouseWheel="Preview_MouseWheel"/>
+
+            <!-- 提示层：没有画面时说明原因，必要时给按钮 -->
+            <StackPanel x:Name="HintPanel" VerticalAlignment="Center" HorizontalAlignment="Center"
+                        MaxWidth="620" Margin="28">
+                <TextBlock x:Name="HintText" TextWrapping="Wrap" TextAlignment="Center"
+                           Foreground="{StaticResource MutedBrush}" FontSize="14" LineHeight="24"/>
+                <StackPanel x:Name="HintButtons" Orientation="Horizontal" HorizontalAlignment="Center"
+                            Margin="0,18,0,0" Visibility="Collapsed">
+                    <Button x:Name="PickImageBtn" Style="{StaticResource ToolButton}"
+                            Content="选择开发者镜像" Margin="0,0,10,0" Click="PickImage_Click"/>
+                    <Button x:Name="OpenFolderBtn" Style="{StaticResource ToolButton}"
+                            Content="打开镜像目录" Click="OpenFolder_Click"/>
+                </StackPanel>
+            </StackPanel>
+        </Grid>
+
+        <!-- 状态行：左边机型与模式，右边帧率与一次性提示 -->
+        <Border Grid.Row="2" Background="{StaticResource PageBrush}" Padding="14,7,14,9">
+            <Grid>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock x:Name="DeviceText" FontSize="12"
+                               Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
+                    <Border x:Name="ModeBadge" CornerRadius="3" Background="#EAF2FB" Padding="7,1"
+                            Margin="10,0,0,0" VerticalAlignment="Center" Visibility="Collapsed">
+                        <TextBlock x:Name="ModeBadgeText" FontSize="11" Foreground="{StaticResource AccentBrush}"/>
+                    </Border>
+                </StackPanel>
+
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <TextBlock x:Name="StatusText" FontSize="12" Margin="0,0,14,0"
+                               Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="StatsText" FontSize="12"
+                               Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

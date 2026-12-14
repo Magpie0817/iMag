@@ -1,0 +1,101 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    ===== iMag 实时屏幕（独立程序）=====
+
+    为什么单独一个进程：
+    投屏要用到 libimobiledevice 的原生调用、USB 端口直通、以及越狱插件的 VNC 通道，
+    这些都不适合随商店包一起分发。做成独立 exe 后主包只保留「下载 + 启动」的入口，
+    功能照旧，主包体积和审核面都小一截。
+
+    为什么是 .NET Framework 4.7.2：
+    主包支持的最低系统是 Windows 10 1809，那个版本自带的就是 4.7.2；
+    写 4.8 会在没升过系统的机器上直接起不来。
+    换成 .NET 8 自包含要背 60 多 MB 的运行时，下载体验差得多；
+    而这个程序全部界面加起来不到十个控件，用不上新运行时的任何特性。
+    整个包（含原生库）大约 6 MB。
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net472</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <RootNamespace>iMag.MirrorApp</RootNamespace>
+    <AssemblyName>iMag.Mirror</AssemblyName>
+    <Platforms>x64</Platforms>
+    <PlatformTarget>x64</PlatformTarget>
+    <Prefer32Bit>false</Prefer32Bit>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
+    <GenerateBindingRedirectsOutputType>true</GenerateBindingRedirectsOutputType>
+    <SatelliteResourceLanguages>zh-Hans;en</SatelliteResourceLanguages>
+    <Product>iMag 实时屏幕</Product>
+    <Company>iMag</Company>
+    <FileVersion>1.0.0.0</FileVersion>
+    <AssemblyVersion>1.0.0.0</AssemblyVersion>
+    <!-- 版本号由主程序在打包时用 -p:Version 覆盖；单独编译时用上面这个占位 -->
+    <Version Condition="'$(Version)' == ''">1.0.0</Version>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!--
+      只要托管封装，不要它自带的原生 DLL：
+      包里那批是 2020 年前后编的（旧的 OpenSSL 1.1、一整套命令行工具、readline/pcre），
+      全套复制过来 36 MB，而真正要用的 9 个文件在 native\win-x64 下面，由后面的复制步骤提供。
+    -->
+    <PackageReference Include="imobiledevice-net" Version="1.3.17" ExcludeAssets="native" />
+    <!-- .NET Framework 不会自动带这组框架引用，缺了 System.Net.Http 编不过 -->
+    <Reference Include="System.Net.Http" />
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.IO.Compression.FileSystem" />
+  </ItemGroup>
+
+  <!--
+    共享源码：设备支持层（开发者镜像）与投屏服务层跟主程序用同一份，避免两边各改一遍。
+    DeviceSupport 也编进主包 —— 设备一连上就要挂载镜像，不只是投屏要用。
+    这些文件只依赖 BCL 与原生库，宿主相关的日志出口走 SupportLog。
+  -->
+  <ItemGroup>
+    <Compile Include="..\Services\DeviceSupport\*.cs" LinkBase="Shared" />
+    <Compile Include="..\Services\Mirror\*.cs" LinkBase="Shared" />
+    <!-- 镜像挂载结果是一段 plist，共用主程序那个纯 BCL 的解析器（只依赖 System.Xml.Linq） -->
+    <Compile Include="..\Services\PlistXml.cs" LinkBase="Shared" />
+  </ItemGroup>
+
+  <!--
+    自编译的原生库优先：与主程序相同的约定，同名文件覆盖 NuGet 里 2020 年前后的旧版本。
+    目录不存在时这段不生效。
+  -->
+  <PropertyGroup>
+    <CustomNativeDir>$(MSBuildProjectDirectory)\..\native\win-x64</CustomNativeDir>
+    <HasCustomNative Condition="Exists('$(CustomNativeDir)')">true</HasCustomNative>
+    <HasCustomNative Condition="'$(HasCustomNative)' == ''">false</HasCustomNative>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(HasCustomNative)' == 'true'">
+    <_CustomNativeDll Include="$(CustomNativeDir)\*.dll" />
+    <None Remove="$(CustomNativeDir)\*.dll" />
+    <Content Include="@(_CustomNativeDll)">
+      <Link>%(Filename)%(Extension)</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+
+  <Target Name="DropBundledNativeCopies" AfterTargets="ResolveAssemblyReferences" Condition="'$(HasCustomNative)' == 'true'">
+    <PropertyGroup>
+      <_CustomNativeNames>;@(_CustomNativeDll->'%(Filename)%(Extension)');</_CustomNativeNames>
+    </PropertyGroup>
+    <ItemGroup>
+      <_ConflictingNative Remove="@(_ConflictingNative)" />
+      <_ConflictingNative Include="@(ReferenceCopyLocalPaths)" Condition="$(_CustomNativeNames.Contains(';%(Filename)%(Extension);'))" />
+      <ReferenceCopyLocalPaths Remove="@(_ConflictingNative)" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="OverwriteCustomNative" AfterTargets="Build" Condition="'$(HasCustomNative)' == 'true'">
+    <Copy SourceFiles="@(_CustomNativeDll)" DestinationFolder="$(OutDir)" OverwriteReadOnlyFiles="true" SkipUnchangedFiles="false" />
+  </Target>
+
+</Project>

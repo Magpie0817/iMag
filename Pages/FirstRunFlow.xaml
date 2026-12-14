@@ -1,0 +1,88 @@
+<UserControl
+    x:Class="iMag.Pages.FirstRunFlow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:helpers="using:iMag.Helpers"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d">
+
+    <!-- 首次启动流程的前两步：隐私同意 → 新手引导。
+         第三步（登录 / 注册）由独立的 Pages/OnboardingAuth 承担：那一页只有登录、注册，
+         不显示边栏，登录成功后还有一页「大功告成」。
+         宿主是 MainWindow 里盖住整窗的不透明 StartupOverlay（未同意前什么都别做）。 -->
+    <Grid Padding="24">
+        <StackPanel MaxWidth="560" HorizontalAlignment="Center" VerticalAlignment="Center"
+                    Spacing="18">
+
+            <!-- ============ 第 1 步：隐私政策 / 用户协议 ============ -->
+            <StackPanel x:Name="StepConsent" Spacing="16">
+                <StackPanel Spacing="10">
+                    <FontIcon Glyph="&#xE72E;" FontSize="34"
+                              Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                              HorizontalAlignment="Left"/>
+                    <TextBlock Text="你好！欢迎使用 iMag" helpers:Loc.Text="FirstRunFlow.Text.6a09e955" FontSize="28" FontWeight="SemiBold"/>
+                    <TextBlock TextWrapping="Wrap" FontSize="14"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                               Text="请阅读并同意以下条款。" helpers:Loc.Text="FirstRunFlow.Text.46da7c17"/>
+                </StackPanel>
+
+                <Border CornerRadius="8" Padding="16"
+                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="了解我们如何处理你的数据" helpers:Loc.Text="FirstRunFlow.Text.346add13" FontWeight="SemiBold"/>
+                        <TextBlock TextWrapping="Wrap" FontSize="13"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                   Text="设备信息只在你本机或你信任的人的终端读取与展示；开启自动上传验机数据或发生崩溃时，才会把设备标识与诊断日志传到服务器，可在设置 - 隐私中随时关闭。我们不会出售你的数据。" helpers:Loc.Text="FirstRunFlow.Text.3c5c2ce9"/>
+                        <TextBlock TextWrapping="Wrap" FontSize="13" Margin="0,4,0,0">
+                            <Run Text="完整条款再此查看："/>
+                            <Hyperlink Click="Agreement_Click">《用户协议》</Hyperlink>
+                            <Run Text=" "/>
+                            <Hyperlink Click="Privacy_Click">《隐私政策》</Hyperlink>
+                        </TextBlock>
+                    </StackPanel>
+                </Border>
+
+                <CheckBox x:Name="AgreeCheck" Checked="AgreeCheck_Changed" Unchecked="AgreeCheck_Changed"
+                          Content="我已阅读并同意《用户协议》和《隐私政策》" helpers:Loc.Text="FirstRunFlow.AgreeCheck"/>
+
+                <StackPanel Orientation="Horizontal" Spacing="12">
+                    <Button x:Name="AgreeBtn" Content="同意并继续" helpers:Loc.Text="FirstRunFlow.AgreeBtn" MinWidth="132" IsEnabled="False"
+                            Style="{ThemeResource AccentButtonStyle}" Click="Agree_Click"/>
+                    <Button x:Name="DeclineBtn" Content="不同意并退出" helpers:Loc.Text="FirstRunFlow.DeclineBtn" MinWidth="132" Click="Decline_Click"/>
+                </StackPanel>
+            </StackPanel>
+
+            <!-- ============ 第 2 步：新手引导 ============ -->
+            <StackPanel x:Name="StepGuide" Spacing="16" Visibility="Collapsed">
+                <TextBlock Text="快速上手" helpers:Loc.Text="FirstRunFlow.Text.002f41c9" FontSize="26" FontWeight="SemiBold"/>
+
+                <Border CornerRadius="12" Padding="28" MinHeight="260"
+                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                    <!-- 切换卡片时整块内容做淡入 + 轻滑（方向按上一步 / 下一步区分），
+                         所以这里必须是一个整体容器，别只动某个 TextBlock。 -->
+                    <StackPanel x:Name="GuideContent" Spacing="14" VerticalAlignment="Center">
+                        <FontIcon x:Name="GuideIcon" Glyph="&#xE8EA;" FontSize="40"
+                                  Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                  HorizontalAlignment="Left"/>
+                        <TextBlock x:Name="GuideTitle" FontSize="20" FontWeight="SemiBold"/>
+                        <TextBlock x:Name="GuideBody" TextWrapping="Wrap" FontSize="14"/>
+                        <TextBlock x:Name="GuideTip" TextWrapping="Wrap" FontSize="12"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                    </StackPanel>
+                </Border>
+
+                <StackPanel x:Name="DotsPanel" Orientation="Horizontal" HorizontalAlignment="Center"/>
+
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                    <Button x:Name="GuidePrevBtn" Content="上一步" helpers:Loc.Text="FirstRunFlow.GuidePrevBtn" MinWidth="96" Click="GuidePrev_Click"/>
+                    <Button x:Name="GuideNextBtn" Content="下一步" helpers:Loc.Text="FirstRunFlow.GuideNextBtn" MinWidth="120"
+                            Style="{ThemeResource AccentButtonStyle}" Click="GuideNext_Click"/>
+                    <Button x:Name="GuideSkipBtn" Content="跳过引导" helpers:Loc.Text="FirstRunFlow.GuideSkipBtn" MinWidth="96" Click="GuideSkip_Click"/>
+                </StackPanel>
+            </StackPanel>
+        </StackPanel>
+    </Grid>
+</UserControl>

@@ -1,0 +1,89 @@
+<Page
+    x:Class="iMag.Pages.LoginPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:helpers="using:iMag.Helpers"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d"
+    NavigationCacheMode="Required">
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <Grid Margin="24,16" MaxWidth="460" HorizontalAlignment="Center" RowSpacing="14">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <!-- 顶栏：返回 + 标题 -->
+            <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="12" Margin="0,0,0,6">
+                <Button x:Name="BackButton" Click="BackButton_Click" Background="Transparent"
+                        BorderThickness="0" ToolTipService.ToolTip="返回">
+                    <FontIcon Glyph="&#xE72B;"/>
+                </Button>
+                <TextBlock Text="登录 iMarth Passport" helpers:Loc.Text="Login.Text.94f236f7" FontSize="26" FontWeight="SemiBold" VerticalAlignment="Center"/>
+            </StackPanel>
+
+            <!-- 账户表单（登录功能尚未开放，仅作预留） -->
+            <StackPanel Grid.Row="1" Spacing="12" Margin="0,8,0,0">
+                <TextBox x:Name="UserBox" Header="邮箱 / 用户名 / 用户 ID" helpers:Loc.Text="Login.UserBox"
+                         PlaceholderText="请输入邮箱、用户名或用户 ID" helpers:Loc.Placeholder="Login.UserBox_2"
+                         KeyDown="Input_KeyDown"/>
+                <PasswordBox x:Name="PassBox" Header="密码" helpers:Loc.Text="Login.PassBox" PlaceholderText="请输入密码" helpers:Loc.Placeholder="Login.PassBox_2"
+                             KeyDown="Input_KeyDown"/>
+                <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,4,0,0">
+                    <Button x:Name="LoginButton" Content="登录" helpers:Loc.Text="Login.LoginButton" MinWidth="120"
+                            Click="LoginButton_Click"/>
+                    <Button x:Name="RegisterButton" Content="注册" helpers:Loc.Text="Login.RegisterButton" MinWidth="120"
+                            Style="{ThemeResource AccentButtonStyle}"
+                            Click="RegisterButton_Click"/>
+                    <HyperlinkButton Content="忘记密码？" helpers:Loc.Text="Login.Content.3638da80" Click="ForgotButton_Click" Padding="4,0"/>
+                </StackPanel>
+            </StackPanel>
+
+            <!-- GitHub 登录（尚未开发完成，暂时隐藏；代码保留，完成后把 Visibility 去掉即可）。
+                 注意：WinUI 3 的 XamlCompiler 在处理复杂 Path.Data（如 GitHub octocat 路径）时
+                 个别版本会原生进程崩溃，导致全项目 .g.cs 无法生成。此处改用 FontIcon 占位，规避该问题。 -->
+            <Button Grid.Row="2" x:Name="GitHubButton" Click="GitHubButton_Click"
+                    Visibility="Collapsed"
+                    HorizontalAlignment="Stretch" Margin="0,8,0,0" Padding="12,10">
+                <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                    <FontIcon Glyph="&#xE71B;" FontSize="16" VerticalAlignment="Center"/>
+                    <TextBlock Text="使用 GitHub 登录" helpers:Loc.Text="Login.Text.fdea3d64" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Button>
+
+            <!-- 微软账户登录（尚未开发完成，暂时隐藏）。微软四色 Logo（红/绿/蓝/黄 2×2），由 4 个 Rectangle 组成（不含 Path，安全）。 -->
+            <Button Grid.Row="3" x:Name="MsAccountButton" Click="MsAccountButton_Click"
+                    Visibility="Collapsed"
+                    HorizontalAlignment="Stretch" Margin="0,8,0,0" Padding="12,10">
+                <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                    <Grid Width="18" Height="18">
+                        <Rectangle Fill="#F25022" Width="8" Height="8" HorizontalAlignment="Left"   VerticalAlignment="Top"/>
+                        <Rectangle Fill="#7FBA00" Width="8" Height="8" HorizontalAlignment="Right"  VerticalAlignment="Top"/>
+                        <Rectangle Fill="#00A4EF" Width="8" Height="8" HorizontalAlignment="Left"   VerticalAlignment="Bottom"/>
+                        <Rectangle Fill="#FFB900" Width="8" Height="8" HorizontalAlignment="Right"  VerticalAlignment="Bottom"/>
+                    </Grid>
+                    <TextBlock Text="使用 Microsoft 账户登录" helpers:Loc.Text="Login.Text.27ed77a8" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Button>
+
+            <!-- 协议：登录即代表同意（用户协议 / 隐私政策 可点击）。
+                 使用 TextBlock 内联 Hyperlink（标准写法，避免 HyperlinkButton 在个别 XamlCompiler 版本下的兼容性问题）。 -->
+            <TextBlock Grid.Row="4" HorizontalAlignment="Center" VerticalAlignment="Center"
+                       TextWrapping="Wrap" FontSize="12" Foreground="Gray" Margin="0,8,0,0">
+                <Run Text="登录即代表您同意 "/>
+                <Hyperlink Click="AgreementLink_Click">用户协议</Hyperlink>
+                <Run Text=" 和 "/>
+                <Hyperlink Click="PrivacyLink_Click">隐私政策</Hyperlink>
+            </TextBlock>
+
+            <TextBlock Grid.Row="5" x:Name="StatusText" Text="登录状态仅保存在本机" helpers:Loc.Text="Login.StatusText" Foreground="Gray"
+                       HorizontalAlignment="Center" Margin="0,4,0,0" FontSize="12"/>
+        </Grid>
+    </ScrollViewer>
+</Page>

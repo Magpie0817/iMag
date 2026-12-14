@@ -1,0 +1,10 @@
+{
+  "profiles": {
+    "iMag (Package)": {
+      "commandName": "MsixPackage"
+    },
+    "iMag (Unpackaged)": {
+      "commandName": "Project"
+    }
+  }
+}

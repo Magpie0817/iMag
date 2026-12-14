@@ -1,0 +1,112 @@
+<Page
+    x:Class="iMag.Pages.AppsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:helpers="using:iMag.Helpers"
+    xmlns:services="using:iMag.Services"
+    xmlns:pages="using:iMag.Pages"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d"
+    NavigationCacheMode="Required">
+
+    <Grid>
+        <Grid Margin="16">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <StackPanel x:Name="LocalToolbar" Grid.Row="0" Orientation="Horizontal" Spacing="12" Margin="0,0,0,12">
+                <Button x:Name="InstallBtn" Content="安装应用" helpers:Loc.Text="Apps.InstallBtn" Click="Install_Click"
+                        Style="{ThemeResource AccentButtonStyle}"/>
+                <Button x:Name="RefreshBtn" Content="刷新应用列表" helpers:Loc.Text="Apps.RefreshBtn" Click="Refresh_Click"/>
+                <Button x:Name="UninstallBtn" Content="卸载所选" helpers:Loc.Text="Apps.UninstallBtn" Click="Uninstall_Click" IsEnabled="False"/>
+                <Button x:Name="SelectAllBtn" Content="全选" helpers:Loc.Text="Apps.SelectAllBtn" Click="SelectAll_Click"/>
+                <Button x:Name="SelectNoneBtn" Content="取消全选" helpers:Loc.Text="Apps.SelectNoneBtn" Click="SelectNone_Click"/>
+                <ProgressRing x:Name="BusyRing" Width="18" Height="18" IsActive="False" Visibility="Collapsed"/>
+                <TextBlock x:Name="StatusText" VerticalAlignment="Center" Foreground="Gray"/>
+            </StackPanel>
+
+            <Grid Grid.Row="1">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <!-- 表头：让"占用空间"这一列有明确的含义（不是版本号的一部分） -->
+                <Grid x:Name="LocalHeader" Grid.Row="0" Padding="8,6" ColumnSpacing="12"
+                      Margin="0,0,0,2"
+                      Background="{ThemeResource SubtleFillColorSecondaryBrush}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto" MinWidth="72"/>
+                        <ColumnDefinition Width="Auto" MinWidth="96" MaxWidth="200"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="2" Text="应用" helpers:Loc.Text="Apps.Text.0030dae4" FontSize="12" Foreground="Gray"/>
+                    <TextBlock Grid.Column="3" Text="占用空间" helpers:Loc.Text="Apps.Text.4af333ea" FontSize="12" Foreground="Gray"
+                               TextAlignment="Right"/>
+                    <TextBlock Grid.Column="4" Text="版本" helpers:Loc.Text="Apps.Text.003ae204" FontSize="12" Foreground="Gray"
+                               TextAlignment="Right"/>
+                </Grid>
+
+                <ListView x:Name="AppList" Grid.Row="1" SelectionMode="Single"
+                          RightTapped="AppList_RightTapped">
+                    <ListView.ItemTemplate>
+                        <DataTemplate x:DataType="services:AppInfo">
+                            <Grid Padding="8" ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto" MinWidth="72"/>
+                                    <ColumnDefinition Width="Auto" MinWidth="96" MaxWidth="200"/>
+                                </Grid.ColumnDefinitions>
+                                <CheckBox Grid.Column="0" MinWidth="0" VerticalAlignment="Center"
+                                          IsChecked="{x:Bind IsChecked, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+                                <Border Grid.Column="1" Width="44" Height="44" CornerRadius="10"
+                                        HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <Image x:Name="AppIcon" Source="{x:Bind Icon, Mode=OneWay}" Stretch="UniformToFill"
+                                           Visibility="{x:Bind IconVisibility, Mode=OneWay}"/>
+                                </Border>
+                                <FontIcon Grid.Column="1" Glyph="&#xE71D;" FontSize="24"
+                                          Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                          Visibility="{x:Bind FallbackVisibility, Mode=OneWay}"/>
+                                <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                    <TextBlock Text="{x:Bind DisplayName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock Text="{x:Bind BundleId}" Foreground="Gray" FontSize="12" TextTrimming="CharacterEllipsis"/>
+                                </StackPanel>
+                                <!-- 占用空间：MinWidth 保证列不至于被挤没，Auto 让内容自适应；
+                                     取不到（SizeText=="-"）时靠宽度最小值，不会顶到版本号 -->
+                                <TextBlock Grid.Column="3" Text="{x:Bind SizeText}" Foreground="Gray"
+                                           VerticalAlignment="Center" FontSize="12" TextAlignment="Right"
+                                           Visibility="{x:Bind DetailVisibility, Mode=OneWay}"/>
+                                <!-- 版本：MinWidth 保证短版本号也好看，MaxWidth 让超长版本号换行/截断而不挤爆 -->
+                                <TextBlock Grid.Column="4" Text="{x:Bind Version}" Foreground="Gray"
+                                           VerticalAlignment="Center" FontSize="12" TextAlignment="Right"
+                                           TextTrimming="CharacterEllipsis"
+                                           Visibility="{x:Bind DetailVisibility, Mode=OneWay}"/>
+                                <!-- 安装状态：占用「占用空间 + 版本」两列，安装中显示百分比，
+                                     失败显示具体原因，成功后短暂显示「安装成功」再刷新出真实版本/体积。
+                                     错误原因可能很长，允许换行（行高会跟着变），不要截断成省略号。 -->
+                                <TextBlock Grid.Column="3" Grid.ColumnSpan="2" Text="{x:Bind StatusText, Mode=OneWay}"
+                                           Foreground="{x:Bind StatusBrush, Mode=OneWay}"
+                                           VerticalAlignment="Center" FontSize="12" TextAlignment="Right"
+                                           TextWrapping="Wrap" MaxWidth="300"
+                                           Visibility="{x:Bind StatusVisibility, Mode=OneWay}"/>
+                            </Grid>
+                        </DataTemplate>
+                    </ListView.ItemTemplate>
+                </ListView>
+
+                <!-- 应用市场：App Store 目录查询 + 设备端获取 -->
+                <pages:StoreView x:Name="MarketView" Grid.RowSpan="2" Visibility="Collapsed"/>
+            </Grid>
+        </Grid>
+
+        <!-- 安装浮层：盖住整页（含工具栏），拖放命中测试能正常到它身上 -->
+        <pages:InstallAppPanel x:Name="InstallPanel" Visibility="Collapsed"/>
+    </Grid>
+</Page>
