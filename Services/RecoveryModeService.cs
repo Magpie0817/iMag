@@ -14,6 +14,7 @@ public sealed class RecoveryDeviceInfo
     public string ModeText { get; init; } = "";
     public string ModeHint { get; init; } = "";
     public string Model { get; init; } = "未知机型";
+    public string ProductType { get; init; } = "";
     public string Ecid { get; init; } = "—";
     public string Serial { get; init; } = "—";
     public string Product { get; init; } = "";
@@ -88,23 +89,33 @@ public static class RecoveryModeService
         var cpidRaw = Clean(Get(dict, "CPID"));
         var bdidRaw = Clean(Get(dict, "BDID"));
         var srtg = Clean(Get(dict, "SRTG"));
+        uint cpidValue = RecoveryIdentify.ParseUInt(cpidRaw);
+        uint bdidValue = RecoveryIdentify.ParseUInt(bdidRaw);
 
         if (string.IsNullOrWhiteSpace(ecid)) ecid = "—";
         if (string.IsNullOrWhiteSpace(serial)) serial = "—";
+
+        (string productType, string model) = ResolveIdentity(
+            product, name, modelRaw, ecid, cpidValue, bdidValue);
+
+        // DFU 的退出方式随机型不同，页面直接使用这里生成的按键步骤。
+        if (mode is RecoveryMode.Dfu or RecoveryMode.PwnedDfu)
+            modeHint = DfuExitGuide.Build(productType);
 
         return new RecoveryDeviceInfo
         {
             Mode = mode,
             ModeText = modeText,
             ModeHint = modeHint,
-            Model = ResolveModel(product, name, modelRaw),
+            Model = model,
+            ProductType = productType,
             Ecid = ecid,
             Serial = serial,
             Product = product,
             Cpid = string.IsNullOrWhiteSpace(cpidRaw) ? "—" : cpidRaw,
             Bdid = string.IsNullOrWhiteSpace(bdidRaw) ? "—" : bdidRaw,
-            CpidValue = RecoveryIdentify.ParseUInt(cpidRaw),
-            BdidValue = RecoveryIdentify.ParseUInt(bdidRaw),
+            CpidValue = cpidValue,
+            BdidValue = bdidValue,
             Srtg = srtg,
             Raw = text
         };
@@ -124,19 +135,47 @@ public static class RecoveryModeService
     private static string Clean(string? v)
         => string.IsNullOrWhiteSpace(v) || v.Equals("N/A", StringComparison.OrdinalIgnoreCase) ? "" : v.Trim();
 
-    private static string ResolveModel(string product, string name, string modelRaw)
+    /// <summary>
+    /// 识别恢复 / DFU 机型的标识与显示名：
+    /// PRODUCT → 正常模式缓存（ECID）→ CPID+BDID 板型表 → 原始 NAME / MODEL。
+    /// </summary>
+    private static (string ProductType, string Model) ResolveIdentity(
+        string product, string name, string modelRaw, string ecid, uint cpid, uint bdid)
     {
+        string productType = "";
         if (!string.IsNullOrWhiteSpace(product))
         {
-            var resolved = DeviceModelMap.Resolve(product).Name;
-            if (!string.IsNullOrWhiteSpace(resolved) &&
-                !resolved.Equals(product, StringComparison.OrdinalIgnoreCase))
-                return resolved;
+            productType = product;
         }
-        if (!string.IsNullOrWhiteSpace(name)) return name;
-        if (!string.IsNullOrWhiteSpace(product)) return product;
-        // 交给上层做多层识别（本地板型表 / 服务器 / 缓存），别在这里写死"未知机型"
-        return string.IsNullOrWhiteSpace(modelRaw) ? "" : modelRaw;
+        else
+        {
+            string? cached = DeviceIosCache.LookupProductType(ecid);
+            if (!string.IsNullOrWhiteSpace(cached))
+            {
+                productType = cached;
+            }
+            else
+            {
+                string? board = RecoveryIdentify.TryProductType(cpid, bdid);
+                if (!string.IsNullOrWhiteSpace(board)) productType = board;
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(productType))
+        {
+            string display = DeviceModelMap.Resolve(productType).Name;
+            if (string.IsNullOrWhiteSpace(display) ||
+                display.Equals(productType, StringComparison.OrdinalIgnoreCase))
+            {
+                display = string.IsNullOrWhiteSpace(name) ? productType : name;
+            }
+
+            return (productType, display);
+        }
+
+        if (!string.IsNullOrWhiteSpace(name)) return ("", name);
+        if (!string.IsNullOrWhiteSpace(modelRaw)) return ("", modelRaw);
+        return ("", "");
     }
 
     private static string Get(Dictionary<string, string> dict, string key)

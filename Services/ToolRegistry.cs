@@ -125,11 +125,11 @@ public static class ToolRegistry
             description: "用漏洞引导一个只存在于内存里的系统，通过 SSH 直接读写设备的文件系统，不改动设备上的数据，拔线重启即恢复。支持 iPhone 3GS / 4、iPod touch 4、iPad 1、iPhone 5 / 5c、iPad 4",
             pageType: typeof(iMag.Pages.RamdiskToolPage)),
         new ToolDef(
-            id: "shsh-patch",
-            title: "修补爱思 SHSH",
-            glyph: "\uE8A9",                                   // Document
-            description: "选择爱思 SHSH 文件，删除 BasebandFirmware 节点并转成标准 XML plist，随时可用",
-            pageType: typeof(iMag.Pages.ShshPatchToolPage)),
+            id: "shsh-request",
+            title: "获取 SHSH",
+            glyph: "\uE896",                                   // Download
+            description: "为 32 位老设备和 A7~A11 的 64 位设备获取 SHSH：32 位 Cydia 优先并自动补全；64 位只保存爱思原始 SHSH（不修补，只保留含 generator 的记录），A12 及以上不开放；连接设备时直接用当前设备，也可手动输入 ECID",
+            pageType: typeof(iMag.Pages.ShshRequestToolPage)),
         new ToolDef(
             id: "baseband-switch",
             title: "屏蔽 / 还原基带",

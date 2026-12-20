@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 
 namespace iMag.Services;
 
@@ -12,7 +11,7 @@ namespace iMag.Services;
 ///   1) PRODUCT（有就用，最准）；
 ///   2) 序列号 → 服务器（客户端正常模式上传过验机快照时最准）；
 ///   3) ECID → 本机缓存（这台设备以前在正常模式连过）；
-///   4) CPID + BDID → 内置板型表（只收录实测确认过的组合）；
+///   4) CPID + BDID → 内置完整板型表（libirecovery 设备数据库，覆盖 iPhone / iPad / iPod）；
 ///   5) 兜底：显示 SoC 名称 + BDID，不瞎猜具体型号。
 /// </summary>
 public static class RecoveryIdentify
@@ -50,19 +49,9 @@ public static class RecoveryIdentify
         _ => ""
     };
 
-    /// <summary>
-    /// 实测确认过的 CPID + BDID → ProductType。
-    /// 只放**验证过**的组合：BDID 是板级编号，猜错会显示成别的机型，比"未知"更糟。
-    /// </summary>
-    private static readonly Dictionary<(uint Cpid, uint Bdid), string> Boards = new()
-    {
-        // n49ap · iPhone 5c（Global）
-        [(0x8950, 0x0E)] = "iPhone5,4",
-    };
-
     /// <summary>CPID + BDID 能否定位到具体机型；不能返回 null。</summary>
     public static string? TryProductType(uint cpid, uint bdid)
-        => Boards.TryGetValue((cpid, bdid), out var pt) ? pt : null;
+        => RecoveryBoardDatabase.ByChipBoard.TryGetValue((cpid, bdid), out var pt) ? pt : null;
 
     /// <summary>认不出机型时的兜底文案：带上 SoC 与板号，方便用户/管理员判断。</summary>
     public static string DescribeUnknown(uint cpid, uint bdid)

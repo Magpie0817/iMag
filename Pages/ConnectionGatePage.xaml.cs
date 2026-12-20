@@ -20,9 +20,12 @@ public sealed partial class ConnectionGatePage : Page
     private bool _played;
     private bool _navigated;   // OnNavigatedTo 已执行
     private bool _imageReady;  // 随机机型图已下载完成（或回退图标）
+    private bool _embedded;    // 嵌在设备信息页里作为“无设备”空状态
     private Storyboard? _introSb; // 记录正在播放的入场故事板，切换减弱动效时先停掉它，
                                   // 避免仍持有 MainLayer.Opacity 等关键帧导致引导界面被“归零”消失。
     private FrameworkElement? _gateOffline;   // 设备图位置的离线占位（按需创建）
+
+    private MainWindow? OwnerWindow => _owner ?? (App.MainWindow as MainWindow);
 
     public ConnectionGatePage()
     {
@@ -226,6 +229,11 @@ public sealed partial class ConnectionGatePage : Page
     private void OnDeviceImageReady()
     {
         _imageReady = true;
+        if (_embedded && GateDeviceImage.Source != null)
+        {
+            GateDeviceImage.Visibility = Visibility.Visible;
+            GateDeviceFallback.Visibility = Visibility.Collapsed;
+        }
         MaybeStartIntro();
     }
 
@@ -262,20 +270,44 @@ public sealed partial class ConnectionGatePage : Page
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         App.Log("CGPage.OnNavigatedTo 进入");
-        if (e.Parameter is MainWindow mw) _owner = mw;
+        if (e.Parameter is MainWindow mw)
+        {
+            _owner = mw;
+            _embedded = false;
+        }
+        else
+        {
+            _owner = App.MainWindow as MainWindow;
+            _embedded = true;
+        }
         base.OnNavigatedTo(e);
 
         GreetingText.Text = GreetingHeader.Text = BuildGreeting();
         _navigated = true;
 
+        // 运行时切换“减弱动效”：立即保证引导界面可见（不再出现“关闭减弱后引导消失”）。
+        AppSettings.Instance.PropertyChanged -= OnAppSettingsChanged;
+        AppSettings.Instance.PropertyChanged += OnAppSettingsChanged;
+
+        if (_embedded)
+        {
+            // 嵌在设备信息页时不播插入动画：拔线后要立刻看到重新检测/驱动修复。
+            _played = true;
+            if (GateDeviceImage.Source == null)
+            {
+                GateDeviceImage.Visibility = Visibility.Collapsed;
+                if (_gateOffline?.Visibility != Visibility.Visible)
+                    GateDeviceFallback.Visibility = Visibility.Visible;
+            }
+            ShowContent();
+            App.Log("CGPage 嵌入式显示（跳过入场动画）");
+            return;
+        }
+
         // 入场动画需等“页面已进入”且“随机机型图已就绪”两个条件都满足才播放一次。
         // 图片可能还在异步下载，故这里不直接播，交由 MaybeStartIntro 在两者齐备时触发。
         MaybeStartIntro();
         App.Log("CGPage.MaybeStartIntro 完成");
-
-        // 运行时切换“减弱动效”：立即保证引导界面可见（不再出现“关闭减弱后引导消失”）。
-        AppSettings.Instance.PropertyChanged -= OnAppSettingsChanged;
-        AppSettings.Instance.PropertyChanged += OnAppSettingsChanged;
     }
 
     protected override void OnNavigatedFrom(NavigationEventArgs e)
@@ -434,7 +466,7 @@ public sealed partial class ConnectionGatePage : Page
 
     private void Retry_Click(object sender, RoutedEventArgs e)
     {
-        if (_owner != null) _ = _owner.RetryDetection();
+        if (OwnerWindow is { } owner) _ = owner.RetryDetection();
     }
 
     // ===== Apple 驱动检测 / 修复 =====
@@ -463,7 +495,7 @@ public sealed partial class ConnectionGatePage : Page
             if (!report.HasRequiredProblem) return;
 
             await DriverRepairDialog.ShowAsync(this.XamlRoot, report, BuildDriverReason(report),
-                async () => { if (_owner != null) await _owner.RetryDetection(); });
+                async () => { if (OwnerWindow is { } owner) await owner.RetryDetection(); });
         }
         catch (Exception ex)
         {
@@ -479,7 +511,7 @@ public sealed partial class ConnectionGatePage : Page
         {
             var report = await Task.Run(AppleDriverDetector.Detect);
             await DriverRepairDialog.ShowAsync(this.XamlRoot, report, BuildDriverReason(report),
-                async () => { if (_owner != null) await _owner.RetryDetection(); });
+                async () => { if (OwnerWindow is { } owner) await owner.RetryDetection(); });
         }
         catch (Exception ex)
         {

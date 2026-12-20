@@ -209,9 +209,8 @@ public sealed partial class FlashPage : Page
     /// <summary>
     /// 自动识别目标机型。顺序：
     ///   1) 当前选中设备的 UDID → lockdown 读 ProductType（正常模式）；
-    ///   2) 恢复 / DFU 模式 → irecovery 的 PRODUCT；
-    ///   3) 恢复模式 → CPID+BDID 本地板型表；
-    ///   4) 恢复模式 → 序列号查服务器。
+    ///   2) 恢复 / DFU 模式 → PRODUCT / ECID 缓存 / CPID+BDID 本地完整板型表；
+    ///   3) 恢复模式 → 序列号查服务器。
     /// 全都拿不到就返回 null，由用户手动选机型。
     /// </summary>
     private async Task<string?> AutoDetectProductTypeAsync()
@@ -253,6 +252,12 @@ public sealed partial class FlashPage : Page
 
         // 恢复模式下设备没有可用 UDID：idevicerestore 不带 -u 也会自动找唯一设备
         _udid = null;
+
+        if (!string.IsNullOrWhiteSpace(rec.ProductType))
+        {
+            DiagTracer.Trace("Flash", "恢复模式识别到机型: " + rec.ProductType);
+            return rec.ProductType;
+        }
 
         if (!string.IsNullOrWhiteSpace(rec.Product))
         {

@@ -250,6 +250,8 @@ public sealed partial class RamdiskToolPage : Page, IMultiTaskHosted
             return;
         }
 
+        // 装驱动 / 进入 pwned DFU 会让设备主动重枚举，期间不要触发主界面的立即拔线逻辑。
+        using var operationLock = (App.MainWindow as MainWindow)?.BeginDeviceOperation();
         _busy = true;
         DriverBtn.IsEnabled = false;
         PwnBtn.IsEnabled = false;
@@ -283,6 +285,7 @@ public sealed partial class RamdiskToolPage : Page, IMultiTaskHosted
     private async void Pwn_Click(object sender, RoutedEventArgs e)
     {
         if (_busy || _identifier == null) return;
+        using var operationLock = (App.MainWindow as MainWindow)?.BeginDeviceOperation();
 
         _busy = true;
         PwnBtn.IsEnabled = false;
@@ -357,6 +360,7 @@ public sealed partial class RamdiskToolPage : Page, IMultiTaskHosted
             return;
         }
 
+        using var operationLock = (App.MainWindow as MainWindow)?.BeginDeviceOperation();
         _busy = true;
         BuildBtn.IsEnabled = false;
         PwnBtn.IsEnabled = false;
@@ -466,6 +470,7 @@ public sealed partial class RamdiskToolPage : Page, IMultiTaskHosted
     private async void OneClick_Click(object sender, RoutedEventArgs e)
     {
         if (_busy) return;
+        using var operationLock = (App.MainWindow as MainWindow)?.BeginDeviceOperation();
 
         _busy = true;
         OneClickBtn.IsEnabled = false;

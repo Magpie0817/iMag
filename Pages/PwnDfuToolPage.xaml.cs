@@ -165,6 +165,7 @@ public sealed partial class PwnDfuToolPage : Page, IMultiTaskHosted
     private async void Driver_Click(object sender, RoutedEventArgs e)
     {
         if (_busy) return;
+        using var operationLock = (App.MainWindow as MainWindow)?.BeginDeviceOperation();
 
         DriverBtn.IsEnabled = false;
         Bar.Visibility = Visibility.Visible;
@@ -218,6 +219,8 @@ public sealed partial class PwnDfuToolPage : Page, IMultiTaskHosted
     private async void Pwn_Click(object sender, RoutedEventArgs e)
     {
         if (_busy) return;
+        // 漏洞利用会让设备故意断开重枚举：占住主窗口的操作锁，期间保留旧的 3 次 irecovery 容错。
+        using var operationLock = (App.MainWindow as MainWindow)?.BeginDeviceOperation();
 
         _busy = true;
         PwnBtn.IsEnabled = false;

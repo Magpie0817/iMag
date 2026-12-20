@@ -69,6 +69,7 @@ public class LibiMobileDeviceService : IDeviceService
                     info.ProductType    = all.S("ProductType");
                     info.ProductVersion = all.S("ProductVersion");
                     info.DeviceClass    = all.S("DeviceClass");
+                    info.SerialNumber   = all.S("SerialNumber");
 
                     // 电量来自电池域（整数），同样经 plist_to_xml 安全取出。
                     var bat = ReadDomainDict(client, "com.apple.mobile.battery");
@@ -173,7 +174,10 @@ public class LibiMobileDeviceService : IDeviceService
         }
     }
 
-    public DeviceDetails? GetDeviceDetails(string udid, bool allowPair = true)
+    public DeviceDetails? GetDeviceDetails(
+        string udid,
+        bool allowPair = true,
+        Action<DeviceDetailsLoadStage, DeviceDetails>? progress = null)
     {
         DiagTracer.Trace("Device", $"GetDeviceDetails 开始 udid={udid} allowPair={allowPair}");
         NativeGate.EnsureLoaded();
@@ -255,6 +259,8 @@ public class LibiMobileDeviceService : IDeviceService
                 d.DisplaySerial     = all.S("DisplaySerialNumber") ?? all.S("LCDSerialNumber") ?? all.S("PanelSerialNumber");
                 d.TouchIdSerial     = all.S("TouchIDSerialNumber") ?? all.S("FingerprintSerialNumber") ?? all.S("HomeButtonSerialNumber");
 
+                ReportProgress(progress, DeviceDetailsLoadStage.Basic, d);
+
                 // 电量 / 充电 / 电池健康
                 var bat = ReadDomainDict(client, "com.apple.mobile.battery");
                 App.Log("GetDeviceDetails: 电池域读取完成");
@@ -292,10 +298,14 @@ public class LibiMobileDeviceService : IDeviceService
                         $"Voltage={bv} InstantAmperage={ba} ChargingPower={d.ChargingPower:0.000}");
                 }
 
+                ReportProgress(progress, DeviceDetailsLoadStage.Battery, d);
+
                 // 磁盘容量（AFC，尽力而为）
                 App.Log("GetDeviceDetails: 进入 ReadDisk(AFC)");
                 ReadDisk(deviceHandle, d);
                 App.Log("GetDeviceDetails: ReadDisk 完成");
+
+                ReportProgress(progress, DeviceDetailsLoadStage.Disk, d);
 
                 // 诊断信息（一次 "All" 请求）：AppleSmartBattery 电压/电流（充电功率）、
                 // 设计容量/满充容量（电池寿命兜底）、电池出厂日期（生产日期兜底）、
@@ -311,6 +321,8 @@ public class LibiMobileDeviceService : IDeviceService
                     ReadCycleCount(deviceHandle, d);
                     App.Log("GetDeviceDetails: ReadCycleCount 完成");
                 }
+
+                ReportProgress(progress, DeviceDetailsLoadStage.Diagnostics, d);
 
                 App.Log("GetDeviceDetails: 全部读取完成，返回");
                 DiagTracer.Trace("Device",
@@ -333,6 +345,7 @@ public class LibiMobileDeviceService : IDeviceService
 
         // 出锁后读取 Windows USB 端口功率（主数据源），避免阻塞/死锁原生锁。
         if (result != null) ApplyWindowsChargingPower(result);
+        if (result != null) ReportProgress(progress, DeviceDetailsLoadStage.Complete, result);
 
         // 设备连上就顺手把开发者镜像准备好：投屏、安装应用、取诊断都走开发者服务，
         // 「第一次用到才现挂」会让每个功能都多等几十秒的上传。
@@ -342,6 +355,23 @@ public class LibiMobileDeviceService : IDeviceService
                 result.Udid, result.ProductVersion, result.BuildVersion);
 
         return result;
+    }
+
+    private static void ReportProgress(
+        Action<DeviceDetailsLoadStage, DeviceDetails>? progress,
+        DeviceDetailsLoadStage stage,
+        DeviceDetails d)
+    {
+        if (progress == null) return;
+        try
+        {
+            progress(stage, d.Snapshot());
+        }
+        catch (Exception ex)
+        {
+            // 回调只负责把快照交给页面；页面异常不能中断读取。
+            App.Log("GetDeviceDetails 进度回调异常（忽略）: " + ex.Message);
+        }
     }
 
     /// <summary>

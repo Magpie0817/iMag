@@ -9,8 +9,9 @@
     mc:Ignorable="d"
     NavigationCacheMode="Required">
 
+    <Grid>
     <!-- 整页滚动：窗口缩得很小时出现滚动条，避免内容被裁切 -->
-    <ScrollViewer VerticalScrollBarVisibility="Auto"
+    <ScrollViewer x:Name="DeviceInfoScroll" VerticalScrollBarVisibility="Auto"
                   HorizontalScrollBarVisibility="Disabled">
 
         <Grid Margin="20" RowSpacing="16" MinHeight="480">
@@ -229,4 +230,12 @@
             </Grid>
         </Grid>
     </ScrollViewer>
+
+    <!-- 无设备时，直接在设备信息页里显示“连接设备以继续”。
+         以前这是独立的 ConnectionGatePage，单独盖住整个窗口；现在作为本页空状态展示，
+         保留左侧边栏，也避免设备拔线时整层页面切换带来的等待。 -->
+    <Frame x:Name="ConnectionGuideHost" Visibility="Collapsed"
+           Background="Transparent"
+           HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+    </Grid>
 </Page>

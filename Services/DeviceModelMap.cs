@@ -44,6 +44,12 @@ public static class DeviceModelMap
         ["iPhone9,3"] = ("iPhone 7", "A10 Fusion"),
         ["iPhone9,2"] = ("iPhone 7 Plus", "A10 Fusion"),
         ["iPhone9,1"] = ("iPhone 7", "A10 Fusion"),
+        // iPhone 6 – SE2（原有）
+        ["iPhone8,4"] = ("iPhone SE (第 1 代)", "A9"),
+        ["iPhone8,2"] = ("iPhone 6s Plus", "A9"),
+        ["iPhone8,1"] = ("iPhone 6s", "A9"),
+        ["iPhone7,2"] = ("iPhone 6", "A8"),
+        ["iPhone7,1"] = ("iPhone 6 Plus", "A8"),
         // iPhone（初代 – 5s：老机型，此前缺失导致只显示 ProductType、CPU 为 “—”）
         ["iPhone6,1"] = ("iPhone 5s", "A7"),
         ["iPhone6,2"] = ("iPhone 5s", "A7"),
@@ -53,17 +59,16 @@ public static class DeviceModelMap
         ["iPhone5,4"] = ("iPhone 5c", "A6"),
         ["iPhone4,1"] = ("iPhone 4s", "A5"),
         ["iPhone3,1"] = ("iPhone 4", "A4"),
-        ["iPhone3,2"] = ("iPhone 4", "A4"),
+        ["iPhone3,2"] = ("iPhone 4 (Rev.A)", "A4"),
         ["iPhone3,3"] = ("iPhone 4 (CDMA)", "A4"),
         ["iPhone2,1"] = ("iPhone 3GS", "Samsung S5L8920"),
         ["iPhone1,2"] = ("iPhone 3G", "Samsung S5L8900"),
         ["iPhone1,1"] = ("iPhone (初代)", "Samsung S5L8900"),
-        // iPhone 6 – SE2（原有）
-        ["iPhone8,4"] = ("iPhone SE (第 1 代)", "A9"),
-        ["iPhone8,2"] = ("iPhone 6s Plus", "A9"),
-        ["iPhone8,1"] = ("iPhone 6s", "A9"),
-        ["iPhone7,2"] = ("iPhone 6", "A8"),
-        ["iPhone7,1"] = ("iPhone 6 Plus", "A8"),
+        // iPhone 15 / 15 Plus / 15 Pro / 15 Pro Max（此前整段缺失，导致显示为编号）
+        ["iPhone15,4"] = ("iPhone 15", "A16 Bionic"),
+        ["iPhone15,5"] = ("iPhone 15 Plus", "A16 Bionic"),
+        ["iPhone16,1"] = ("iPhone 15 Pro", "A17 Pro"),
+        ["iPhone16,2"] = ("iPhone 15 Pro Max", "A17 Pro"),
         // iPhone 16 / 16e（此前错标为 “17 系列”）
         ["iPhone17,1"] = ("iPhone 16 Pro", "A18 Pro"),
         ["iPhone17,2"] = ("iPhone 16 Pro Max", "A18 Pro"),
@@ -80,11 +85,6 @@ public static class DeviceModelMap
         ["iPhone19,2"] = ("iPhone 18 Pro", "A20 Pro"),
         ["iPhone19,3"] = ("iPhone 18 Pro Max", "A20 Pro"),
         ["iPhone19,7"] = ("iPhone 18 Pro Max", "A20 Pro"),
-        // iPhone 15 / 15 Plus / 15 Pro / 15 Pro Max（此前整段缺失，导致显示为编号）
-        ["iPhone15,4"] = ("iPhone 15", "A16 Bionic"),
-        ["iPhone15,5"] = ("iPhone 15 Plus", "A16 Bionic"),
-        ["iPhone16,1"] = ("iPhone 15 Pro", "A17 Pro"),
-        ["iPhone16,2"] = ("iPhone 15 Pro Max", "A17 Pro"),
         // iPhone Duo（2026，首款折叠）
         ["iPhone19,4"] = ("iPhone Duo", "A20 Pro"),
         // iPad

@@ -180,18 +180,13 @@
   </ItemGroup>
 
   <!--
-    ===== tsschecker（SHSH 缺 APTicket 时在线补票用，独立进程调用）=====
-    tsschecker.exe  按设备型号 + ECID 向 Apple TSS 请求签名票据
-    Manifest\       各 32 位机型对应的 BuildManifest（OTA 8.4.1 / 10.3.4 / 7.1.2），
-                    取自 32 位降级工具同一份数据
+    ===== 获取 SHSH（Cydia / i4tools）=====
+    按 SoC 分组的 DataCenter 证书尾，以及 iFaith 1.5.9 的 BuildManifest 模板。
+    运行期由 Services\ShshRequestService.cs 通过嵌入资源读取。
   -->
   <ItemGroup>
-    <None Remove="Tools\tsschecker\**\*" />
-    <Content Include="Tools\tsschecker\**\*">
-      <Link>Tools\tsschecker\%(RecursiveDir)%(Filename)%(Extension)</Link>
-      <TargetPath>Tools\tsschecker\%(RecursiveDir)%(Filename)%(Extension)</TargetPath>
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </Content>
+    <EmbeddedResource Include="Resources\ShshRequest\CertTails\*.bin" />
+    <EmbeddedResource Include="Resources\ShshRequest\Manifests\*\*.plist" />
   </ItemGroup>
 
   <!--

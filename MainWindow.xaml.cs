@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.UI;
 using Microsoft.UI.Composition;
@@ -14,6 +15,7 @@ using Microsoft.UI.Windowing;
 using Microsoft.UI.Input;
 using Windows.Graphics;
 using Windows.ApplicationModel.DataTransfer;
+using Windows.Devices.Enumeration;
 using iMag.Helpers;
 using iMag.Pages;
 using iMag.Services;
@@ -27,6 +29,7 @@ namespace iMag
     {
         private readonly IDeviceService _deviceService = new LibiMobileDeviceService();
         private readonly DispatcherQueueTimer _pollTimer;
+        private readonly DispatcherQueueTimer _recoveryWatchdogTimer; // 恢复/DFU 物理拔线看门狗
         private readonly DispatcherQueueTimer _accountCheckTimer;   // 定期复查远端封禁 / 解封状态
         private readonly DispatcherQueueTimer _pingTimer;          // 每分钟上报一次活跃（好友可见最后活跃时间）
         private readonly DispatcherQueueTimer _messageNotifyTimer;  // 定时检查新私信 / 好友申请，有新内容就弹通知
@@ -72,6 +75,7 @@ namespace iMag
         private bool _hasDevice = false;
         private bool _deviceTrusted = false;      // 最近一次信任检测结果
         private bool _uiTrusted = false;          // UI 当前呈现的信任状态
+        private bool _uiDirty;                    // 精简模式退出后强制下一次轮询重画界面
         private string? _trustCheckedUdid;        // 已确认「已信任」的设备（未信任不缓存，会自动复查）
         private string? _trustRejectedUdid;       // 用户选择“没有这个选项”的设备
         private bool _trustChecking;              // 防止信任检测重入
@@ -83,6 +87,13 @@ namespace iMag
         private string? _trustDeviceLabel;         // 未信任页上显示的机型 + iOS 版本
         private DeviceTrustState? _loggedTrustState; // 已写过日志的信任状态（未信任时每 3 秒复查，只在状态变化时记）
         private bool _polling;                    // 防止轮询重入
+        private bool _deviceChangePending;        // USB 变化打断了正在进行的轮询，结束后补一次
+        private volatile bool _windowClosed;
+        private DeviceWatcher? _usbWatcher;       // 只监听 Apple USB 接口，用于拔线后立刻触发轮询
+        private bool _usbWatcherFailed;
+        private const string UsbInterfaceSelector =
+            "System.Devices.InterfaceClassGuid:=\"{A5DCBF10-6530-11D2-901F-00C04FB951ED}\"";
+        private int _deviceOperationLocks;       // Pwn / Ramdisk 等主动重枚举操作期间的自锁
         private int _trustGeneration;             // 信任检测代际：重试时递增，丢弃旧结果
         private int _pollGeneration;              // 轮询代际：重试时递增，丢弃旧 UI 更新
         private bool _recoveryMode;               // 当前是否处于恢复 / DFU / pwnedDFU 精简模式
@@ -113,6 +124,35 @@ namespace iMag
         /// 否则会被踢回主界面/引导页，刷机页被卸载导致刷机中断。
         /// </summary>
         public bool IsRestoring { get; set; }
+
+        /// <summary>
+        /// 是否有 Pwn / Ramdisk 等工具正在主动让设备重新枚举。
+        /// 这种期间主界面仍走原来的「连续 3 次 irecovery 失败」容错，避免把工具自身的重枚举当成拔线。
+        /// 主界面 / 普通拔线不占锁，立即退出逻辑不受影响。
+        /// </summary>
+        public bool IsDeviceOperationLocked => Volatile.Read(ref _deviceOperationLocks) > 0;
+
+        /// <summary>
+        /// 工具页在开始会让设备断开重枚举的操作前调用，结束时 Dispose。
+        /// 用计数器支持多个工具实例重叠，Dispose 只释放一次自己的那份。
+        /// </summary>
+        public IDisposable BeginDeviceOperation()
+        {
+            Interlocked.Increment(ref _deviceOperationLocks);
+            return new DeviceOperationLockScope(this);
+        }
+
+        private sealed class DeviceOperationLockScope : IDisposable
+        {
+            private MainWindow? _owner;
+            public DeviceOperationLockScope(MainWindow owner) => _owner = owner;
+
+            public void Dispose()
+            {
+                var owner = Interlocked.Exchange(ref _owner, null);
+                if (owner != null) Interlocked.Decrement(ref owner._deviceOperationLocks);
+            }
+        }
 
         /// <summary>是否处于任一精简模式（恢复 / DFU / pwnedDFU / 设备未信任）。</summary>
         /// <summary>
@@ -250,6 +290,14 @@ namespace iMag
             _pollTimer.Tick += async (_, _) => await PollAsync();
             _pollTimer.Start();
 
+            // 恢复 / DFU 期间的物理拔线看门狗：不依赖 WinRT 异步查询，也不等 irecovery。
+            // 只检查 USB 上的 Apple DFU/恢复设备是否存在，Pwn/Ramdisk 操作锁会挡住它。
+            _recoveryWatchdogTimer = this.DispatcherQueue.CreateTimer();
+            _recoveryWatchdogTimer.Interval = TimeSpan.FromMilliseconds(150);
+            _recoveryWatchdogTimer.IsRepeating = true;
+            _recoveryWatchdogTimer.Tick += (_, _) => CheckRecoveryPresenceAndExit("watchdog");
+            _recoveryWatchdogTimer.Start();
+
             // 远端封禁要能「立即」生效：每 60 秒用 /me 轻量复查一次账号状态。
             // 这条检查故意不受 OnlineGate 拦截，否则封禁后永远收不到解封通知。
             _accountCheckTimer = this.DispatcherQueue.CreateTimer();
@@ -300,15 +348,18 @@ namespace iMag
             // 固件下载完成 → 系统通知（点通知跳到下载任务页）
             DownloadManager.OneCompleted += OnDownloadCompleted;
 
-            // 初始直接显示引导页（XAML 已默认 Collapsed/Visible），避免空 ContentFrame 闪现
+            // 初始直接进入设备信息页；没有设备时由 DevicesPage 自己展示“连接设备以继续”，
+            // 不再整窗切换到独立的引导页。
             try
             {
-                GateFrame.Navigate(typeof(ConnectionGatePage), this);
-                App.Log("MainWindow.GateFrame.Navigate(ConnectionGatePage) 完成");
+                NavView.Visibility = Visibility.Visible;
+                GateFrame.Visibility = Visibility.Collapsed;
+                ContentFrame.Navigate(typeof(DevicesPage), null, new SuppressNavigationTransitionInfo());
+                App.Log("MainWindow 初始设备信息页导航完成");
             }
             catch (Exception ex)
             {
-                App.Log("初始引导页导航失败:\n" + ex);
+                App.Log("初始设备信息页导航失败:\n" + ex);
             }
 
             // 窗口真正激活、HWND 就绪后再设置透明（As<ICompositionSupportsSystemBackdrop> 需要有效 HWND）
@@ -972,7 +1023,10 @@ namespace iMag
             var mode = string.IsNullOrWhiteSpace(info.ModeText)
                 ? L.T("Shell.RecoveryMode", "恢复模式", "Recovery mode")
                 : info.ModeText;
-            if (!AppNotifier.Show(L.T("Shell.NewDevice", "新设备连接", "New device connected"), info.Model + " | " + mode))
+            string model = ResolveRecoveryModel(info);
+            if (string.IsNullOrWhiteSpace(model))
+                model = L.T("Common.IosDevice", "iOS 设备", "iOS device");
+            if (!AppNotifier.Show(L.T("Shell.NewDevice", "新设备连接", "New device connected"), model + " | " + mode))
                 App.Log("恢复模式通知没有送达：" + (AppNotifier.LastError ?? "未知原因"));
         }
         catch (Exception ex) { App.Log("恢复模式通知失败（忽略）: " + ex.Message); }
@@ -1564,7 +1618,17 @@ namespace iMag
 
         private void MainWindow_Closed(object sender, WindowEventArgs args)
         {
+        _windowClosed = true;
+        if (_usbWatcher != null)
+        {
+            try { _usbWatcher.Stop(); } catch { }
+            _usbWatcher.Added -= OnUsbDeviceAdded;
+            _usbWatcher.Updated -= OnUsbDeviceUpdated;
+            _usbWatcher.Removed -= OnUsbDeviceRemoved;
+            _usbWatcher = null;
+        }
         _pollTimer?.Stop();
+        _recoveryWatchdogTimer?.Stop();
         _accountCheckTimer?.Stop();
         _pingTimer?.Stop();
         _messageNotifyTimer?.Stop();
@@ -1646,7 +1710,7 @@ namespace iMag
                 // 记下 ECID → iOS 版本（恢复/DFU 模式下 irecovery 读不到 iOS 版本时用它兜底）
                 DeviceIosCache.RememberNormal(details?.Ecid,
                     details?.ProductVersion ?? first.ProductVersion, details?.BuildVersion,
-                    details?.FirmwareVersion);
+                    details?.FirmwareVersion, details?.ProductType ?? first.ProductType);
                 // 正常模式能读到 iBoot：上报给服务器，汇总成「iBoot → iOS」对照表
                 if (trusted) IbootMapService.Report(details);
                 App.Log("重试信任检测: UDID=" + first.Udid +
@@ -1754,18 +1818,32 @@ namespace iMag
 
         /// <summary>
         /// 精简模式的统一外壳（恢复 / DFU / pwnedDFU / 未信任 共用）：
-        /// 边栏保留「设备信息」「刷机」「设置」，顶部账户按钮与底部设备切换器保持与正常模式一致，
+        /// 未信任只保留「设备信息」「刷机」；恢复 / DFU / pwnedDFU 显示
+        /// 「设备信息」「刷机」「工具箱」「多任务」（Pwn / Ramdisk 等工具从工具箱进入，
+        /// 多任务里切换已打开的工具）。
+        /// 顶部账户按钮与底部设备切换器保持与正常模式一致，
         /// 默认停在「设备信息」页（= 精简信息页）。
         /// </summary>
         private void ShowLimitedMode(LimitedDeviceInfo info)
         {
             _limitedInfo = info;
+            // 恢复 / DFU 设备一定是 USB；不要让上一台 Wi-Fi 设备留下的 4 秒轮询间隔拖慢拔线检测。
+            if (_recoveryMode && _pollTimer != null)
+                _pollTimer.Interval = TimeSpan.FromMilliseconds(1500);
 
             foreach (var it in NavView.MenuItems)
             {
                 if (it is not NavigationViewItem ni) continue;
                 var tag = ni.Tag?.ToString();
-                ni.Visibility = tag is "Devices" or "Flash" ? Visibility.Visible : Visibility.Collapsed;
+                bool keep = tag is "Devices" or "Flash" ||
+                            (_recoveryMode && (tag is "Toolbox" or "MultiTask"));
+                ni.Visibility = keep ? Visibility.Visible : Visibility.Collapsed;
+            }
+            // 恢复模式下入口已显示，确保不会被上一台 Wi-Fi 设备的限制状态置灰。
+            if (_recoveryMode)
+            {
+                if (ToolboxNavItem != null) ToolboxNavItem.IsEnabled = true;
+                if (MultiTaskNavItem != null) MultiTaskNavItem.IsEnabled = true;
             }
             foreach (var it in NavView.FooterMenuItems)
                 if (it is NavigationViewItem ni) ni.Visibility = Visibility.Visible;
@@ -1845,6 +1923,7 @@ namespace iMag
         private void ExitLimitedMode()
         {
             _limitedInfo = null;
+            _uiDirty = true;
             _hasDevice = false;
             _uiTrusted = false;
 
@@ -1894,9 +1973,12 @@ namespace iMag
             if (PolicyConsent.Blocking) return;
 
             _polling = true;
+            _deviceChangePending = false;
             int pollGen = _pollGeneration;
             try
             {
+                EnsureUsbWatcher();
+
                 // ★ 唯一事实来源：一次枚举同时拿到「真正能通信的普通设备」。
                 // 过去先 HasAnyDevice()（裸 UDID 列表）再 GetDevices()，两者口径不同：
                 // 处于恢复模式 / 尚未握手的设备会让前者为 true、后者为空，
@@ -1904,55 +1986,100 @@ namespace iMag
                 var devices = await Task.Run(() => _deviceService.GetDevices());
                 var first = devices.FirstOrDefault();
 
-                // 恢复 / DFU 设备：没有普通设备时每轮都查；已有普通设备时降到每 4 轮查一次
-                // （irecovery 要起进程，不能 1.5 秒一次）。查到就放进设备切换器，
-                // 让用户能在「正常设备」和「恢复设备」之间自由选择，而不是普通设备一插上
-                // 恢复设备就彻底不可见。
                 RecoveryDeviceInfo? rec = null;
-                bool probed = first == null || _recoveryMode || ++_recoveryProbeTick >= 4;
-                if (probed)
-                {
-                    _recoveryProbeTick = 0;
-                    rec = await Task.Run(() => RecoveryModeService.TryDetect());
-                }
-
+                bool probed = false;
                 bool recoveryGone = false;
-                if (probed && rec != null)
+
+                // 快速物理拔线判定：恢复 / DFU 设备存在期间（不管当前停在设备信息页、
+                // 工具箱还是多任务）都在 usbmux 看不到普通设备时先查 USB 物理接口。
+                // Pwn / Ramdisk 工具只在主动重枚举的操作期间占锁（见 BeginDeviceOperation），
+                // 加锁期间继续走旧的 3 次 irecovery 容错，主界面不占锁。
+                bool recoveryUiShown =
+                    _recoveryMode || _recoveryDevice != null ||
+                    ContentFrame.Content is iMag.Pages.DfuModePage;
+                bool appleUsbGone = false;
+                if (first == null && !IsRestoring && !iMag.Services.RamdiskBoot.IsBooting &&
+                    !IsDeviceOperationLocked && recoveryUiShown &&
+                    !AppleUsbPresence.HasDfuOrRecoveryDevice())
                 {
+                    appleUsbGone = true;
+                    App.Log("USB 设备已物理移除：跳过 irecovery 等待，立即退出恢复/DFU 界面（轮询）");
+                    _uiDirty = true;
                     _recoveryMisses = 0;
-                    bool changed = _recoveryDevice == null ||
-                                   _recoveryDevice.Ecid != rec.Ecid ||
-                                   _recoveryDevice.Mode != rec.Mode;
-                    _recoveryDevice = rec;
-                    if (changed)
+                    bool hadRecovery = _recoveryDevice != null || _recoveryMode;
+                    _recoveryDevice = null;
+                    recoveryGone = _recoveryMode;
+                    if (recoveryGone)
+                    {
+                        this.DispatcherQueue.TryEnqueue(() =>
+                        {
+                            if (pollGen == _pollGeneration) ExitRecoveryMode();
+                        });
+                    }
+                    else if (hadRecovery)
+                    {
                         this.DispatcherQueue.TryEnqueue(() =>
                         {
                             if (pollGen == _pollGeneration) _ = RefreshSidebarDevicesAsync();
                         });
+                    }
                 }
-                else if (probed)
+
+                if (!appleUsbGone)
                 {
-                    // 恢复设备偶尔一次读取失败不立即退出，连续 3 次未检测到才算拔掉
-                    if (++_recoveryMisses >= 3)
+                    // 恢复 / DFU 设备：没有普通设备时每轮都查；已有普通设备时降到每 4 轮查一次
+                    // （irecovery 要起进程，不能 1.5 秒一次）。查到就放进设备切换器，
+                    // 让用户能在「正常设备」和「恢复设备」之间自由选择，而不是普通设备一插上
+                    // 恢复设备就彻底不可见。
+                    probed = first == null || _recoveryMode || ++_recoveryProbeTick >= 4;
+                    if (probed)
+                    {
+                        _recoveryProbeTick = 0;
+                        rec = await Task.Run(() => RecoveryModeService.TryDetect());
+                    }
+
+                    if (probed && rec != null)
                     {
                         _recoveryMisses = 0;
-                        bool hadRecovery = _recoveryDevice != null || _recoveryMode;
-                        _recoveryDevice = null;
-                        recoveryGone = _recoveryMode;
-                        if (recoveryGone)
+                        bool changed = _recoveryDevice == null ||
+                                       _recoveryDevice.Ecid != rec.Ecid ||
+                                       _recoveryDevice.Mode != rec.Mode;
+                        _recoveryDevice = rec;
+                        if (changed)
                             this.DispatcherQueue.TryEnqueue(() =>
                             {
-                                if (pollGen == _pollGeneration) ExitRecoveryMode();
-                            });
-                        else if (hadRecovery)
-                            this.DispatcherQueue.TryEnqueue(() =>
-                            {
-                                if (pollGen == _pollGeneration) _ = RefreshSidebarDevicesAsync();
+                                if (pollGen != _pollGeneration) return;
+                                _ = RefreshSidebarDevicesAsync();
+
+                                // 恢复设备换成另一台时，如果当前正停在精简页，直接跟着切过去；
+                                // 否则页面会继续显示上一台（设备切换器里却已经是新设备）。
+                                if (_recoveryMode) ShowRecoveryMode(rec);
                             });
                     }
-                    else if (first == null && (_recoveryMode || _recoveryDevice != null))
+                    else if (probed)
                     {
-                        return;   // 抖动期：保持现有界面，别因为一次读失败就把用户踢走
+                        // 恢复设备偶尔一次读取失败不立即退出，连续 3 次未检测到才算拔掉
+                        if (++_recoveryMisses >= 3)
+                        {
+                            _recoveryMisses = 0;
+                            bool hadRecovery = _recoveryDevice != null || _recoveryMode;
+                            _recoveryDevice = null;
+                            recoveryGone = _recoveryMode;
+                            if (recoveryGone)
+                                this.DispatcherQueue.TryEnqueue(() =>
+                                {
+                                    if (pollGen == _pollGeneration) ExitRecoveryMode();
+                                });
+                            else if (hadRecovery)
+                                this.DispatcherQueue.TryEnqueue(() =>
+                                {
+                                    if (pollGen == _pollGeneration) _ = RefreshSidebarDevicesAsync();
+                                });
+                        }
+                        else if (first == null && (_recoveryMode || _recoveryDevice != null))
+                        {
+                            return;   // 抖动期：保持现有界面，别因为一次读失败就把用户踢走
+                        }
                     }
                 }
 
@@ -2070,7 +2197,7 @@ namespace iMag
                             // 记下 ECID → iOS 版本，这台设备进恢复/DFU 模式时用来补 iOS 版本
                             DeviceIosCache.RememberNormal(details?.Ecid,
                                 details?.ProductVersion ?? first.ProductVersion, details?.BuildVersion,
-                                details?.FirmwareVersion);
+                                details?.FirmwareVersion, details?.ProductType ?? first.ProductType);
                             // 正常模式每次连接上报 iBoot + iOS，汇总成服务器端的对照表
                             if (trusted) IbootMapService.Report(details);
                             // 未信任时每 3 秒复查一次：只在「状态变化」时写日志，避免日志被刷满
@@ -2124,7 +2251,103 @@ namespace iMag
                     catch (Exception ex2) { App.Log("UpdateUi(false) 异常（忽略）: " + ex2.Message); }
                 });
             }
-            finally { _polling = false; }
+            finally
+            {
+                _polling = false;
+                if (_deviceChangePending && !_windowClosed)
+                {
+                    _deviceChangePending = false;
+                    _ = PollAsync();
+                }
+            }
+        }
+
+        private void EnsureUsbWatcher()
+        {
+            if (_usbWatcher != null || _usbWatcherFailed || _windowClosed) return;
+            try
+            {
+                DeviceWatcher watcher = DeviceInformation.CreateWatcher(
+                    UsbInterfaceSelector, null, DeviceInformationKind.DeviceInterface);
+                watcher.Added += OnUsbDeviceAdded;
+                watcher.Updated += OnUsbDeviceUpdated;
+                watcher.Removed += OnUsbDeviceRemoved;
+                _usbWatcher = watcher;
+                watcher.Start();
+                App.Log("USB 设备变更监听已启动");
+            }
+            catch (Exception ex)
+            {
+                _usbWatcherFailed = true;
+                _usbWatcher = null;
+                App.Log("启动 USB 设备变更监听失败（继续定时轮询）: " + ex.Message);
+            }
+        }
+
+        private void OnUsbDeviceAdded(DeviceWatcher sender, DeviceInformation args)
+            => HandleUsbDeviceChange(args?.Id);
+
+        private void OnUsbDeviceUpdated(DeviceWatcher sender, DeviceInformationUpdate args)
+            => HandleUsbDeviceChange(args?.Id);
+
+        private void OnUsbDeviceRemoved(DeviceWatcher sender, DeviceInformationUpdate args)
+            => HandleUsbDeviceChange(args?.Id);
+
+        private void HandleUsbDeviceChange(string? id)
+        {
+            if (_windowClosed) return;
+            if (string.IsNullOrEmpty(id) ||
+                id.IndexOf("VID_05AC", StringComparison.OrdinalIgnoreCase) < 0)
+                return;
+            try { this.DispatcherQueue.TryEnqueue(RequestDeviceChangePoll); } catch { }
+        }
+
+        private void RequestDeviceChangePoll()
+        {
+            if (_windowClosed) return;
+            _deviceChangePending = true;
+            // 不等正在进行的 PollAsync / irecovery 调用：USB 事件本身先做一次立即退出判定。
+            CheckRecoveryPresenceAndExit("USB 事件");
+            if (!_polling) _ = PollAsync();
+        }
+
+        private bool IsRecoveryUiRelevant()
+            => _recoveryMode || _recoveryDevice != null ||
+               ContentFrame.Content is iMag.Pages.DfuModePage;
+
+        /// <summary>
+        /// 恢复 / DFU 页面上的快速物理拔线判定。它故意不等 PollAsync、不查 WinRT、
+        /// 也不启动 irecovery.exe；只枚举当前 USB 上是否还有 Apple DFU/恢复设备。
+        /// Pwn / Ramdisk 等主动重枚举的操作会占用操作锁，此时跳过，仍走旧逻辑。
+        /// </summary>
+        private void CheckRecoveryPresenceAndExit(string source)
+        {
+            if (!AppSettings.Instance.PrivacyAccepted || PolicyConsent.Blocking) return;
+            if (_windowClosed || IsRestoring || iMag.Services.RamdiskBoot.IsBooting ||
+                IsDeviceOperationLocked || !IsRecoveryUiRelevant())
+                return;
+            if (AppleUsbPresence.HasDfuOrRecoveryDevice()) return;
+
+            App.Log("USB 设备已物理移除：立即退出恢复/DFU 界面（" + source + "）");
+            _pollGeneration++;          // 丢弃正在进行的轮询及其排队的旧 UI
+            _uiDirty = true;
+            _recoveryMisses = 0;
+            _notifiedUdid = null;
+            _notifiedRecoveryKey = null;
+            bool hadRecovery = _recoveryDevice != null || _recoveryMode;
+            _recoveryDevice = null;
+            try
+            {
+                if (_recoveryMode)
+                    ExitRecoveryMode();
+                else if (hadRecovery)
+                    _ = RefreshSidebarDevicesAsync();
+                UpdateUi(false, false);
+            }
+            catch (Exception ex)
+            {
+                App.Log("USB 立即退出恢复界面异常（忽略）: " + ex.Message);
+            }
         }
 
         private void UpdateUi(bool present, bool trusted)
@@ -2156,11 +2379,12 @@ namespace iMag
                 catch (Exception ex) { App.Log("刷新设备连接状态失败（忽略）: " + ex.Message); }
             }
 
-            if (!exitedLimited && !_recoveryMode && present == _hasDevice && trusted == _uiTrusted) return;
+            if (!_uiDirty && !exitedLimited && !_recoveryMode && present == _hasDevice && trusted == _uiTrusted) return;
 
             // 账户页（登录页）打开期间不响应设备插拔，避免登录页被门禁页/设备页顶替
             if (ContentFrame.Content is LoginPage) return;
 
+            _uiDirty = false;
             _hasDevice = present;
             _uiTrusted = trusted;
 
@@ -2176,11 +2400,20 @@ namespace iMag
             {
                 // 无设备→有设备（且已信任）：播放蓝色水波动效，并平滑过渡到主界面
                 PlayRipple();
-                AnimationHelper.CrossFade(NavView, GateFrame, reduce);
+                if (GateFrame.Visibility == Visibility.Visible)
+                    AnimationHelper.CrossFade(NavView, GateFrame, reduce);
+                else
+                {
+                    GateFrame.Visibility = Visibility.Collapsed;
+                    AnimationHelper.SettleOpacity(NavView);
+                    NavView.Visibility = Visibility.Visible;
+                }
 
-                // 门控：无设备期间设备页不加载、不轮询；现在按需加载当前选中页。
+                // 按当前选中标签加载页面；如果已经是设备信息页，立即刷新设备列表。
                 if (ContentFrame.Content == null)
                     NavigateSelected(reduce);
+                if (ContentFrame.Content is DevicesPage devicesPage)
+                    devicesPage.RefreshNow();   // 从无设备引导切回设备信息时立刻刷新
                 _ = RefreshSidebarDevicesAsync();
             }
             else if (present && !trusted)
@@ -2233,21 +2466,20 @@ namespace iMag
                     return;
                 }
 
-                // 有设备→无设备：回到“等待设备连接”引导页（同样平滑过渡）
-                AnimationHelper.CrossFade(GateFrame, NavView, reduce);
-                NavView.Visibility = Visibility.Collapsed;
-                GateFrame.Visibility = Visibility.Visible;
-                if (GateFrame.Content is not ConnectionGatePage)
-                {
-                    try { GateFrame.Navigate(typeof(ConnectionGatePage), this); }
-                    catch (Exception ex) { App.Log("引导页导航失败（忽略）: " + ex.Message); }
-                }
-                // 新页面刚挂上树时 ViewportHeight 可能还是 0，主动重算居中容器
-                if (GateFrame.Content is ConnectionGatePage gp) gp.ForceRelayout();
+                // 有设备→无设备：不切到独立的 ConnectionGatePage，而是保留边栏，
+                // 直接让设备信息页显示“连接设备以继续”的空状态。
+                if (GateFrame.Visibility == Visibility.Visible)
+                    AnimationHelper.CrossFade(NavView, GateFrame, reduce);
+                else
+                    AnimationHelper.SettleOpacity(NavView);
+                NavView.Visibility = Visibility.Visible;
+                GateFrame.Visibility = Visibility.Collapsed;
 
-                // 卸载设备页 → 停止 DevicesPage 内部的原生轮询定时器，防止堆损坏/卡死
-                ContentFrame.Content = null;
-                HideTitleBarTabs();
+                SelectSidebarItem("Devices");
+                if (ContentFrame.Content is not DevicesPage)
+                    NavigateByTag("Devices", reduce);
+                if (ContentFrame.Content is DevicesPage devicesPage)
+                    devicesPage.ShowNoDeviceNow();
 
                 // 无设备：清空边栏选择器与全局选中
                 _sidebarDevices.Clear();
@@ -2282,7 +2514,7 @@ namespace iMag
 
         /// <summary>
         /// 进入恢复 / DFU / pwnedDFU 精简模式。与「未信任精简模式」共用同一套边栏
-        /// （设备信息 / 刷机 / 设置），默认停在「设备信息」页。
+        /// （设备信息 / 刷机 / 设置；恢复类模式额外显示工具箱 / 多任务），默认停在「设备信息」页。
         /// </summary>
         private void ShowRecoveryMode(RecoveryDeviceInfo info)
         {
@@ -2308,6 +2540,9 @@ namespace iMag
             // iOS 版本：本地缓存（要求本次 SRTG 与上次记录一致，证明没刷过机）。
             var localModel = ResolveRecoveryModel(info);
             var cachedIos = DeviceIosCache.LookupVerified(info.Ecid, info.Srtg);
+            var iboot = !string.IsNullOrWhiteSpace(info.Srtg)
+                ? info.Srtg
+                : DeviceIosCache.LookupSrtg(info.Ecid);
             DeviceIosCache.RememberSrtg(info.Ecid, info.Srtg);   // 记录本次 SRTG，供下次比对
 
             var limited = new LimitedDeviceInfo
@@ -2319,7 +2554,9 @@ namespace iMag
                     _ => LimitedModeKind.PwnedDfu
                 },
                 Model = localModel,
+                ProductType = info.ProductType,
                 IosVersion = cachedIos ?? "—",
+                IBootVersion = iboot ?? "—",
                 Ecid = info.Ecid,
                 // 恢复 / DFU 模式拿不到 UDID，第四行改显示序列号（SRNM）
                 IdLabel = "序列号",
@@ -2357,19 +2594,30 @@ namespace iMag
                 var remote = await DeviceInfoLookup.LookupAsync(info.Serial, info.Ecid);
 
                 string? modelName = null;
-                string? productType = null;
+                string? iboot = !string.IsNullOrWhiteSpace(info.Srtg)
+                    ? info.Srtg
+                    : DeviceIosCache.LookupSrtg(info.Ecid);
+                string? productType = !string.IsNullOrWhiteSpace(info.ProductType)
+                    ? info.ProductType
+                    : DeviceIosCache.LookupProductType(info.Ecid);
                 if (remote != null)
                 {
-                    productType = remote.ProductType;
                     if (!string.IsNullOrWhiteSpace(remote.ProductType))
+                        productType = remote.ProductType;
+                    if (!string.IsNullOrWhiteSpace(productType))
                     {
-                        var n = DeviceModelMap.Resolve(remote.ProductType).Name;
-                        modelName = string.IsNullOrWhiteSpace(n) || n == remote.ProductType
-                            ? remote.ProductType
+                        var n = DeviceModelMap.Resolve(productType).Name;
+                        modelName = string.IsNullOrWhiteSpace(n) || n == productType
+                            ? productType
                             : n;
                     }
                     if (string.IsNullOrWhiteSpace(modelName) && !string.IsNullOrWhiteSpace(remote.MarketingName))
                         modelName = remote.MarketingName;
+                    if (string.IsNullOrWhiteSpace(info.Srtg) &&
+                        !string.IsNullOrWhiteSpace(remote.FirmwareVersion))
+                    {
+                        iboot = remote.FirmwareVersion;
+                    }
                 }
 
                 // 服务器上那台机器的 iOS 版本，只有「当时记的 iBoot == 当前 SRTG」才可信：
@@ -2411,7 +2659,8 @@ namespace iMag
                     if (!string.IsNullOrWhiteSpace(guess?.Exact) &&
                         !string.IsNullOrWhiteSpace(info.Ecid))
                     {
-                        DeviceIosCache.RememberNormal(info.Ecid, guess!.Exact, null, info.Srtg);
+                        DeviceIosCache.RememberNormal(
+                            info.Ecid, guess!.Exact, null, info.Srtg, productType);
                     }
                 }
 
@@ -2420,6 +2669,8 @@ namespace iMag
                     if (!ReferenceEquals(_limitedInfo, limited)) return;      // 已经切走了
                     if (ContentFrame.Content is not LimitedModePage p) return;
                     if (!string.IsNullOrWhiteSpace(modelName)) p.UpdateModel(modelName);
+                    if (!string.IsNullOrWhiteSpace(productType)) p.UpdateProductType(productType);
+                    if (!string.IsNullOrWhiteSpace(iboot)) p.UpdateIBootVersion(iboot);
                     if (!string.IsNullOrWhiteSpace(ios)) p.UpdateIosVersion(ios);
                 });
 
@@ -2429,12 +2680,13 @@ namespace iMag
                     !string.IsNullOrWhiteSpace(remote.ProductVersion))
                 {
                     DeviceIosCache.RememberNormal(remote.Ecid, remote.ProductVersion,
-                        remote.BuildVersion, remote.FirmwareVersion);
+                        remote.BuildVersion, remote.FirmwareVersion,
+                        remote.ProductType ?? productType);
                 }
 
                 DiagTracer.Trace("Recovery",
                     $"服务器补全：{modelName ?? "?"} / iOS {ios ?? "?"}" +
-                    $"（序列号 {info.Serial} ｜ iBoot {info.Srtg} ｜ {(verified ? "单机记录" : "对照表")}）");
+                    $"（序列号 {info.Serial} ｜ iBoot {iboot ?? info.Srtg} ｜ {(verified ? "单机记录" : "对照表")}）");
             }
             catch (Exception ex)
             {
@@ -2444,17 +2696,30 @@ namespace iMag
 
         /// <summary>
         /// 恢复 / DFU 模式下的机型识别（按可靠性降级）：
-        /// PRODUCT → 本地板型表（CPID+BDID）→ 兜底文案（SoC + BDID）。
+        /// PRODUCT → ECID 缓存 → 本地板型表（CPID+BDID）→ 兜底文案（SoC + BDID）。
         /// 服务器 / 本地缓存的结果由 FillRecoveryInfoFromServerAsync 异步补上。
         /// </summary>
         private static string ResolveRecoveryModel(RecoveryDeviceInfo info)
         {
             if (!string.IsNullOrWhiteSpace(info.Model)) return info.Model;
 
+            if (!string.IsNullOrWhiteSpace(info.ProductType))
+            {
+                var n = DeviceModelMap.Resolve(info.ProductType).Name;
+                return string.IsNullOrWhiteSpace(n) || n == info.ProductType ? info.ProductType : n;
+            }
+
             if (!string.IsNullOrWhiteSpace(info.Product))
             {
                 var n = DeviceModelMap.Resolve(info.Product).Name;
                 return string.IsNullOrWhiteSpace(n) || n == info.Product ? info.Product : n;
+            }
+
+            string? cached = DeviceIosCache.LookupProductType(info.Ecid);
+            if (!string.IsNullOrWhiteSpace(cached))
+            {
+                var n = DeviceModelMap.Resolve(cached).Name;
+                return string.IsNullOrWhiteSpace(n) || n == cached ? cached : n;
             }
 
             var pt = RecoveryIdentify.TryProductType(info.CpidValue, info.BdidValue);
@@ -2470,7 +2735,8 @@ namespace iMag
         /// <summary>把一台恢复 / DFU 设备做成设备切换器里的可选中项（没有 UDID）。</summary>
         private static DeviceInfo BuildRecoveryEntry(RecoveryDeviceInfo info)
         {
-            var model = string.IsNullOrWhiteSpace(info.Model) ? "iOS 设备" : info.Model;
+            var localModel = ResolveRecoveryModel(info);
+            var model = string.IsNullOrWhiteSpace(localModel) ? "iOS 设备" : localModel;
             var mode = string.IsNullOrWhiteSpace(info.ModeText) ? "恢复模式" : info.ModeText;
             return new DeviceInfo
             {
@@ -2478,7 +2744,7 @@ namespace iMag
                 IsRecovery = true,
                 RecoveryKey = info.Ecid + ":" + info.Mode,
                 DeviceName = model + "（" + mode + "）",
-                ProductType = info.Product,
+                ProductType = !string.IsNullOrWhiteSpace(info.ProductType) ? info.ProductType : info.Product,
             };
         }
 
@@ -3044,8 +3310,9 @@ namespace iMag
         /// </summary>
         private void NavigateByTag(string tag, bool reduce)
         {
-            // 精简模式（恢复 / DFU / pwnedDFU / 未信任）：边栏只有「设备信息 / 刷机 / 设置」，
-            // 设备信息 = 精简信息页，其余标签一律不可达。
+            // 精简模式（恢复 / DFU / pwnedDFU / 未信任）：设备信息 = 精简信息页。
+            // 恢复类精简模式额外允许工具箱 / 多任务（里面的 Pwn、Ramdisk 工具依赖这些入口）；
+            // 未信任精简模式仍然只开放设备信息 / 刷机 / 设置。
             if (IsLimitedMode)
             {
                 var limitedType = tag switch
@@ -3053,6 +3320,8 @@ namespace iMag
                     "Devices" => IsRamdiskSession ? typeof(iMag.Pages.DfuModePage) : typeof(LimitedModePage),
                     "Flash" => typeof(FlashPage),
                     "Settings" => typeof(SettingsPage),
+                    "Toolbox" when _recoveryMode => typeof(ToolboxPage),
+                    "MultiTask" when _recoveryMode => typeof(MultiTaskPage),
                     _ => null
                 };
                 if (limitedType == null) return;
@@ -3279,6 +3548,21 @@ namespace iMag
                 finally { _suppressSelectionNav = false; }
             }
             catch (Exception ex) { App.Log("选中边栏项失败（忽略）: " + ex.Message); }
+        }
+
+        /// <summary>DFU / 恢复精简页的“去刷机”按钮入口。</summary>
+        public void OpenFlashPage()
+        {
+            try
+            {
+                if (!IsLimitedMode) return;
+                SelectSidebarItem("Flash");
+                NavigateByTag("Flash", AppSettings.Instance.ReduceEffects);
+            }
+            catch (Exception ex)
+            {
+                App.Log("打开刷机页失败（忽略）: " + ex.Message);
+            }
         }
 
         /// <summary>右键「多任务」→ 清空所有后台任务（二次确认）。</summary>

@@ -14,7 +14,7 @@ public enum LimitedModeKind
 }
 
 /// <summary>
-/// 精简模式的数据：只保留「设备型号 / iOS 版本 / ECID / 标识」四项，
+/// 精简模式的数据：设备型号 / iOS 版本 / ECID / 标识；DFU 模式额外显示产品类型。
 /// 标识在未信任时是 UDID、恢复 / DFU 模式下是序列号（此时没有 UDID）。
 /// 外加模式本身的标题、提示与可用操作。恢复 / DFU / pwnedDFU 与「未信任」共用同一套界面。
 /// </summary>
@@ -23,7 +23,11 @@ public sealed class LimitedDeviceInfo
     public LimitedModeKind Kind { get; init; } = LimitedModeKind.Untrusted;
 
     public string Model { get; init; } = "—";
+    /// <summary>DFU / pwnedDFU 下的机型标识（如 iPhone9,2），恢复模式可能为空。</summary>
+    public string ProductType { get; init; } = "";
     public string IosVersion { get; init; } = "—";
+    /// <summary>恢复模式显示的 iBoot 版本（SRTG）；DFU / 未信任模式不使用。</summary>
+    public string IBootVersion { get; init; } = "—";
     public string Ecid { get; init; } = "—";
 
     /// <summary>第四行标识的标签：未信任时是「UDID」，恢复 / DFU 模式下是「序列号」。</summary>

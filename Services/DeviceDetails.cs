@@ -5,11 +5,31 @@ using System.Runtime.CompilerServices;
 namespace iMag.Services;
 
 /// <summary>
+/// 设备详情读取阶段。读取是同步的原生调用，但每完成一个阶段就把当前快照交给页面，
+/// 让设备信息页可以先显示基础字段，而不是等磁盘 / 诊断全部读完。
+/// </summary>
+public enum DeviceDetailsLoadStage
+{
+    Initial = 0,
+    Basic = 1,
+    Battery = 2,
+    Disk = 3,
+    Diagnostics = 4,
+    Complete = 5,
+}
+
+/// <summary>
 /// 单台设备的完整详情（设备信息页 / 设备详情二级页展示用）。
 /// 所有字段均允许为空：当某原生接口不可用时对应字段为 null，UI 显示为「—」。
 /// </summary>
 public sealed class DeviceDetails
 {
+    /// <summary>
+    /// 给 UI 阶段回调用的浅拷贝。字符串不可变，里面没有可变集合，足够避免后台继续写字段时
+    /// UI 同时读取同一个对象的竞争。
+    /// </summary>
+    public DeviceDetails Snapshot() => (DeviceDetails)MemberwiseClone();
+
     public string? Udid { get; set; }
     public string? DeviceName { get; set; }
     public string? DeviceClass { get; set; }        // iPhone / iPad / iPod

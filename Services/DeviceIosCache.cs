@@ -7,7 +7,7 @@ using Windows.Storage;
 namespace iMag.Services;
 
 /// <summary>
-/// ECID → 设备快照（iOS 版本 / 构建号 / iBoot 版本）的小缓存。
+/// ECID → 设备快照（iOS 版本 / 构建号 / iBoot 版本 / 机型标识）的小缓存。
 ///
 /// 背景：恢复模式 / DFU / pwnedDFU 下 libirecovery 只能给出机型、ECID、iBoot 版本（SRTG），
 /// **拿不到 iOS 版本**。要显示 iOS 版本就只能用「以前记下来的值」，但必须能证明这期间没刷过系统。
@@ -32,6 +32,7 @@ public static class DeviceIosCache
         public string Ios = "";
         public string Build = "";
         public string Srtg = "";
+        public string ProductType = "";
     }
 
     private static readonly Dictionary<string, Rec> Map = new(StringComparer.OrdinalIgnoreCase);
@@ -61,19 +62,23 @@ public static class DeviceIosCache
     /// iBoot（FirmwareVersion）与恢复模式的 SRTG 同源，记下来之后第一次进恢复模式就能核对。
     /// </summary>
     public static void RememberNormal(string? ecid, string? iosVersion, string? buildVersion,
-                                      string? firmwareVersion = null)
+                                      string? firmwareVersion = null, string? productType = null)
     {
         try
         {
             var k = Normalize(ecid);
             if (string.IsNullOrEmpty(k)) return;
-            if (string.IsNullOrWhiteSpace(iosVersion) && string.IsNullOrWhiteSpace(buildVersion)) return;
+            if (string.IsNullOrWhiteSpace(iosVersion) &&
+                string.IsNullOrWhiteSpace(buildVersion) &&
+                string.IsNullOrWhiteSpace(productType))
+                return;
 
             EnsureLoaded();
             if (!Map.TryGetValue(k, out var r)) { r = new Rec(); Map[k] = r; }
             if (!string.IsNullOrWhiteSpace(iosVersion)) r.Ios = iosVersion.Trim();
             if (!string.IsNullOrWhiteSpace(buildVersion)) r.Build = buildVersion.Trim();
             if (!string.IsNullOrWhiteSpace(firmwareVersion)) r.Srtg = firmwareVersion.Trim();
+            if (!string.IsNullOrWhiteSpace(productType)) r.ProductType = productType.Trim();
             TrimAndSave();
         }
         catch { }
@@ -151,7 +156,22 @@ public static class DeviceIosCache
         catch { return null; }
     }
 
-    // ---- 持久化（LocalSettings 单键，格式 ecid=ios|build|srtg;ecid=...）----
+    /// <summary>ECID → 之前正常模式识别到的 ProductType；物理机型不会变，不做 SRTG 校验。</summary>
+    public static string? LookupProductType(string? ecid)
+    {
+        try
+        {
+            var k = Normalize(ecid);
+            if (string.IsNullOrEmpty(k)) return null;
+            EnsureLoaded();
+            return Map.TryGetValue(k, out var r) && !string.IsNullOrWhiteSpace(r.ProductType)
+                ? r.ProductType
+                : null;
+        }
+        catch { return null; }
+    }
+
+    // ---- 持久化（LocalSettings 单键，格式 ecid=ios|build|srtg|productType;ecid=...）----
 
     private static void EnsureLoaded()
     {
@@ -172,6 +192,7 @@ public static class DeviceIosCache
                     {
                         Ios = fields.Length > 0 ? fields[0] : "",
                         Build = fields.Length > 1 ? fields[1] : "",
+                        ProductType = fields.Length > 3 ? fields[3] : "",
                         Srtg = fields.Length > 2 ? fields[2] : ""
                     };
                 }
@@ -198,7 +219,8 @@ public static class DeviceIosCache
                 sb.Append(kv.Key).Append('=')
                   .Append(kv.Value.Ios).Append('|')
                   .Append(kv.Value.Build).Append('|')
-                  .Append(kv.Value.Srtg);
+                  .Append(kv.Value.Srtg).Append('|')
+                  .Append(kv.Value.ProductType);
             }
             var container = ApplicationData.Current?.LocalSettings?
                 .CreateContainer("iMag", ApplicationDataCreateDisposition.Always);

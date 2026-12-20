@@ -101,6 +101,7 @@
                         <TextBlock Text="iMarth 团队" helpers:Loc.Text="SettingsAbout.Text.aca28958" FontSize="13"/>
                         <TextBlock Text="大公鸡数码" helpers:Loc.Text="SettingsAbout.Text.039c4a35" FontSize="13"/>
                         <TextBlock Text="Magpie0817" FontSize="13"/>
+                        <TextBlock Text="Pingzi610" FontSize="13"/>
                         <TextBlock Text="落书" helpers:Loc.Text="SettingsAbout.Text.0043f99d" FontSize="13"/>
                         <TextBlock Text="冰" helpers:Loc.Text="SettingsAbout.Text.000051b0" FontSize="13"/>
                         <TextBlock Text="联系方式：magpie0817@msn.com" helpers:Loc.Text="SettingsAbout.Text.50d14b3f" FontSize="13" Foreground="Gray"/>

@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 namespace iMag.Services;
@@ -13,8 +14,13 @@ public interface IDeviceService
     /// 读取单台设备的完整详情（设备信息页展示用）。
     /// 内部使用 plist_to_xml 整树导出 + 托管侧解析，避免按节点 getter 类型不匹配导致的原生堆损坏。
     /// <paramref name="allowPair"/> = true 时，未配对会尝试让设备弹「信任此电脑」（自动流程只做一次）。
+    /// <paramref name="progress"/> 不为空时，每完成一个阶段就在后台线程回调一次当前快照；
+    /// 回调必须快速返回，不能直接碰 UI。
     /// </summary>
-    DeviceDetails? GetDeviceDetails(string udid, bool allowPair = true);
+    DeviceDetails? GetDeviceDetails(
+        string udid,
+        bool allowPair = true,
+        Action<DeviceDetailsLoadStage, DeviceDetails>? progress = null);
 
     /// <summary>
     /// 仅判断当前是否有设备插入（只读 UDID 列表，不做握手/配对），用于门禁页与后台轮询的轻量探测。

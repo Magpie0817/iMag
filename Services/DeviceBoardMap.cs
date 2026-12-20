@@ -1,5 +1,5 @@
 using System;
-using System.Collections.Generic;
+using System.Globalization;
 
 namespace iMag.Services;
 
@@ -13,29 +13,11 @@ namespace iMag.Services;
 ///   - SRTG 是 **同一个 iOS 版本全设备共用**，不能区分机型；
 ///   - 只有 **CPID + BDID** 是确定性的：同一块主板 = 同一种机型。
 ///
-/// 这张表是逐台实测出来的，加新机型的方法：
-///   1. 设备进 DFU；
-///   2. `irecovery -q`，记下 `CPID` 和 `BDID`；
-///   3. 在下面补一行，并注明实测日期。
-///
-/// 已知实测：
-///   iPod4,1  CPID 0x8930  BDID 0x08   （2026-11-26，iPod touch 4 6.1.6）
+/// 实际映射由 RecoveryIdentify / RecoveryBoardDatabase 提供（libirecovery 完整设备数据库），
+/// 这里保留字符串解析入口，供 WinUSB 实例路径和旧调用点使用。
 /// </summary>
 public static class DeviceBoardMap
 {
-    private sealed record Board(string Identifier, string Name);
-
-    /// <summary>(CPID, BDID) → 机型。键统一成小写十六进制、不带 0x。</summary>
-    private static readonly Dictionary<(string Cpid, string Bdid), Board> Map = new()
-    {
-        // ---- A4 / S5L8930 ----
-        [("8930", "08")] = new("iPod4,1", "iPod touch 4"),
-        // 下面三条是公开资料里的板级 ID，**尚未在真机上实测**，用到之前先确认一次：
-        // [("8930", "00")] = new("iPhone3,1", "iPhone 4"),
-        // [("8930", "02")] = new("iPhone3,3", "iPhone 4 (CDMA)"),
-        // [("8930", "06")] = new("iPad1,1",  "iPad"),
-    };
-
     private static string Norm(string raw)
         => (raw ?? string.Empty).Trim()
             .Replace("0x", string.Empty, StringComparison.OrdinalIgnoreCase)
@@ -44,16 +26,29 @@ public static class DeviceBoardMap
     /// <summary>按 CPID + BDID 取机型标识；认不出来返回 null。</summary>
     public static string? Resolve(string cpid, string bdid)
     {
-        var key = (Norm(cpid), Norm(bdid));
-        if (string.IsNullOrEmpty(key.Item1) || string.IsNullOrEmpty(key.Item2)) return null;
-        return Map.TryGetValue(key, out var b) ? b.Identifier : null;
+        if (string.IsNullOrEmpty(Norm(cpid)) || string.IsNullOrEmpty(Norm(bdid))) return null;
+        var (okCpid, cpidValue) = TryParseHex(cpid);
+        var (okBdid, bdidValue) = TryParseHex(bdid);
+        if (!okCpid || !okBdid) return null;
+        return RecoveryIdentify.TryProductType(cpidValue, bdidValue);
     }
 
     /// <summary>取友好名（界面显示用）；认不出来返回 null。</summary>
     public static string? Describe(string cpid, string bdid)
     {
-        var key = (Norm(cpid), Norm(bdid));
-        return Map.TryGetValue(key, out var b) ? b.Name : null;
+        string? identifier = Resolve(cpid, bdid);
+        if (string.IsNullOrWhiteSpace(identifier)) return null;
+        string name = DeviceModelMap.Resolve(identifier).Name;
+        return string.IsNullOrWhiteSpace(name) || name == identifier ? identifier : name;
+    }
+
+    private static (bool Ok, uint Value) TryParseHex(string? raw)
+    {
+        string s = Norm(raw);
+        if (s.StartsWith("0x", StringComparison.OrdinalIgnoreCase)) s = s[2..];
+        return uint.TryParse(s, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out uint value)
+            ? (true, value)
+            : (false, 0);
     }
 
     /// <summary>

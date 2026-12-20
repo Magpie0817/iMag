@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -9,8 +10,8 @@ namespace iMag.Pages;
 
 /// <summary>
 /// 精简模式统一页面：恢复模式 / DFU / pwnedDFU / 设备未信任 共用。
-/// 显示四项信息：设备型号 / iOS 版本 / ECID / 标识（未信任时是 UDID，恢复模式下是序列号），
-/// 外加模式说明与对应的操作按钮。
+/// 恢复与未信任显示设备型号 / iOS 版本 / ECID / 标识；DFU 显示设备型号 / 产品类型 / ECID，
+/// 并给出对应机型的退出按键步骤与“去刷机”入口。
 /// </summary>
 public sealed partial class LimitedModePage : Page
 {
@@ -34,9 +35,19 @@ public sealed partial class LimitedModePage : Page
             LimitedModeKind.PwnedDfu => "pwnedDFU 模式",
             _ => "精简模式"
         };
+        bool isDfu = _info.Kind is LimitedModeKind.Dfu or LimitedModeKind.PwnedDfu;
+        bool isRecovery = _info.Kind == LimitedModeKind.Recovery;
         ModeBadge.Text = badge;
-        ModeTitle.Text = string.IsNullOrWhiteSpace(_info.ModeText) ? badge : _info.ModeText;
-        ModeHint.Text = _info.ModeHint;
+        // 恢复 / DFU 页标题已经是模式名，不再保留重复的徽章。
+        bool showBadge = !(isDfu || isRecovery);
+        ModeBadgeBorder.Visibility = showBadge ? Visibility.Visible : Visibility.Collapsed;
+        ModeBadge.Visibility = showBadge ? Visibility.Visible : Visibility.Collapsed;
+        ModeTitle.Text = isDfu
+            ? (_info.Kind == LimitedModeKind.PwnedDfu
+                ? L.T("LimitedMode.PwnedDfuTitle", "pwned DFU模式", "pwned DFU mode")
+                : L.T("LimitedMode.DfuTitle", "DFU模式", "DFU Mode"))
+            : (string.IsNullOrWhiteSpace(_info.ModeText) ? badge : _info.ModeText);
+        ModeHint.Text = isDfu ? DfuExitGuide.Build(_info.ProductType) : _info.ModeHint;
 
         // 最近引导过 ramdisk 的话，在这一页补一行状态（设备在 ramdisk 里就是恢复模式，页面就是这一页）
         if (RamdiskBoot.LastBootAt is { } bootedAt && DateTimeOffset.Now - bootedAt < TimeSpan.FromHours(2))
@@ -46,16 +57,41 @@ public sealed partial class LimitedModePage : Page
         }
 
         ModelText.Text = Dash(_info.Model);
+        ProductTypeText.Text = Dash(_info.ProductType);
         IosText.Text = Dash(_info.IosVersion);
-        EcidText.Text = Dash(_info.Ecid);
+        IBootText.Text = Dash(_info.IBootVersion);
+        EcidText.Text = FormatEcid(_info.Ecid);
         // 恢复 / DFU 模式没有 UDID，第四行改成序列号；未信任时仍是 UDID
         IdentLabel.Text = string.IsNullOrWhiteSpace(_info.IdLabel) ? "UDID" : _info.IdLabel;
         UdidText.Text = Dash(_info.Udid);
 
+        // 各模式显示不同的信息组合与顺序：
+        // 恢复：设备型号 / 产品类型 / 序列号 / ECID / iBoot 版本；
+        // DFU：设备型号 / 产品类型 / ECID；
+        // 未信任：设备型号 / iOS 版本 / ECID / UDID。
+        if (isDfu)
+            ShowInfoRows(ModelRow, ProductTypeRow, EcidRow);
+        else if (isRecovery)
+            ShowInfoRows(ModelRow, ProductTypeRow, IdentRow, EcidRow, IBootRow);
+        else
+            ShowInfoRows(ModelRow, IosRow, EcidRow, IdentRow);
+
         // 按模式显示可用操作
-        ExitRecoveryButton.Visibility = _info.CanExitRecovery ? Visibility.Visible : Visibility.Collapsed;
         RetryButton.Visibility = _info.CanRetryTrust ? Visibility.Visible : Visibility.Collapsed;
-        if (_info.NeedsManualExit)
+        DfuButtonsPanel.Visibility = isDfu ? Visibility.Visible : Visibility.Collapsed;
+        RecoveryButtonsPanel.Visibility = isRecovery ? Visibility.Visible : Visibility.Collapsed;
+        if (isDfu)
+        {
+            ExitDfuButton.Content = L.T("LimitedMode.ExitDfuButton", "退出DFU模式", "Exit DFU mode");
+            FlashButton.Content = L.T("LimitedMode.FlashButton", "去刷机", "Flash");
+            ManualHint.Visibility = Visibility.Collapsed;
+        }
+        else if (isRecovery)
+        {
+            RecoveryFlashButton.Content = L.T("LimitedMode.FlashButton", "去刷机", "Flash");
+            ManualHint.Visibility = Visibility.Collapsed;
+        }
+        else if (_info.NeedsManualExit)
         {
             ManualHint.Text = "该模式无法由软件直接退出，请按设备对应的按键组合手动重启后再重新连接。";
             ManualHint.Visibility = Visibility.Visible;
@@ -68,6 +104,26 @@ public sealed partial class LimitedModePage : Page
 
     private static string Dash(string? s) => string.IsNullOrWhiteSpace(s) ? "—" : s!;
 
+    private void ShowInfoRows(params FrameworkElement[] rows)
+    {
+        InfoRows.Children.Clear();
+        foreach (FrameworkElement row in rows)
+        {
+            row.Visibility = Visibility.Visible;
+            InfoRows.Children.Add(row);
+        }
+    }
+
+    private static string FormatEcid(string? ecid)
+    {
+        if (string.IsNullOrWhiteSpace(ecid) || ecid == "—") return "—";
+        string s = ecid.Trim();
+        if (s.StartsWith("0x", StringComparison.OrdinalIgnoreCase)) s = s[2..];
+        if (ulong.TryParse(s, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out ulong value))
+            return "0x" + value.ToString("X", CultureInfo.InvariantCulture);
+        return "0x" + s.ToUpperInvariant();
+    }
+
     /// <summary>异步识别出机型后由 MainWindow 调用刷新显示。</summary>
     public void UpdateModel(string? model)
     {
@@ -75,6 +131,26 @@ public sealed partial class LimitedModePage : Page
         {
             if (string.IsNullOrWhiteSpace(model)) return;
             ModelText.Text = model;
+        }
+        catch { }
+    }
+
+    /// <summary>服务器补到产品类型后由 MainWindow 调用刷新显示。</summary>
+    public void UpdateProductType(string? productType)
+    {
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(productType)) ProductTypeText.Text = productType;
+        }
+        catch { }
+    }
+
+    /// <summary>服务器补到 iBoot 版本后由 MainWindow 调用刷新显示。</summary>
+    public void UpdateIBootVersion(string? version)
+    {
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(version)) IBootText.Text = version;
         }
         catch { }
     }
@@ -117,6 +193,40 @@ public sealed partial class LimitedModePage : Page
 
         StatusText.Visibility = Visibility.Collapsed;
         ExitRecoveryButton.IsEnabled = true;
+    }
+
+    // ---- DFU / pwnedDFU：显示退出按键步骤 ----
+
+    private async void ExitDfu_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            string guide = DfuExitGuide.Build(_info?.ProductType);
+            var dialog = new AppDialogContent
+            {
+                RequestedTheme = global::iMag.Helpers.ThemeHelper.DialogTheme(),
+                Title = L.T("LimitedMode.ExitDfuTitle", "退出DFU模式", "Exit DFU mode"),
+                Content = guide,
+                CloseButtonText = L.T("AppStoreSignIn.CloseButtonText.1faf4f0c", "知道了"),
+                XamlRoot = this.XamlRoot
+            };
+            await dialog.ShowAsync();
+        }
+        catch { }
+    }
+
+    // ---- DFU / pwnedDFU：去刷机 ----
+
+    private void Flash_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (App.MainWindow is MainWindow mw) mw.OpenFlashPage();
+        }
+        catch (Exception ex)
+        {
+            App.Log("打开刷机页失败（忽略）: " + ex.Message);
+        }
     }
 
     // ---- 未信任：重新检测 ----

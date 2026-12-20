@@ -15,7 +15,7 @@
             <StackPanel HorizontalAlignment="Center" Spacing="12" MaxWidth="560">
 
                 <!-- 模式徽章 + 标题 -->
-                <Border Background="{ThemeResource GateAcrylicBrush}" CornerRadius="8" Padding="10,5"
+                <Border x:Name="ModeBadgeBorder" Background="{ThemeResource GateAcrylicBrush}" CornerRadius="8" Padding="10,5"
                         HorizontalAlignment="Center">
                     <TextBlock x:Name="ModeBadge" FontSize="12" FontWeight="SemiBold"
                                Foreground="{ThemeResource AppAccentBrush}"/>
@@ -26,39 +26,83 @@
                 <TextBlock x:Name="ModeHint" TextWrapping="Wrap" Foreground="Gray" FontSize="12"
                            TextAlignment="Center"/>
 
-                <!-- 四项信息：设备型号 / iOS 版本 / ECID / UDID -->
-                <Grid ColumnSpacing="18" RowSpacing="12" MaxWidth="480" Margin="0,10,0,0">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="*"/>
-                    </Grid.ColumnDefinitions>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                    </Grid.RowDefinitions>
+                <!-- 精简信息行：普通/恢复模式显示 iOS 版本与 UDID/序列号；DFU 模式显示产品类型 -->
+                <StackPanel x:Name="InfoRows" Spacing="12" MaxWidth="480" Margin="0,10,0,0">
+                    <Grid x:Name="ModelRow" ColumnSpacing="18">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="90"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="设备型号" helpers:Loc.Text="LimitedMode.Text.d115d861" Foreground="Gray"/>
+                        <TextBlock Grid.Column="1" x:Name="ModelText" TextWrapping="Wrap"/>
+                    </Grid>
 
-                    <TextBlock Grid.Row="0" Grid.Column="0" Text="设备型号" helpers:Loc.Text="LimitedMode.Text.d115d861" Foreground="Gray"/>
-                    <TextBlock Grid.Row="0" Grid.Column="1" x:Name="ModelText" TextWrapping="Wrap"/>
+                    <Grid x:Name="ProductTypeRow" ColumnSpacing="18" Visibility="Collapsed">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="90"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="产品类型" helpers:Loc.Text="Field.ProductType" Foreground="Gray"/>
+                        <TextBlock Grid.Column="1" x:Name="ProductTypeText"
+                                   IsTextSelectionEnabled="True" TextWrapping="Wrap"/>
+                    </Grid>
 
-                    <TextBlock Grid.Row="1" Grid.Column="0" Text="iOS 版本" helpers:Loc.Text="LimitedMode.Text.9f60a18f" Foreground="Gray"/>
-                    <TextBlock Grid.Row="1" Grid.Column="1" x:Name="IosText" TextWrapping="Wrap"/>
+                    <Grid x:Name="IosRow" ColumnSpacing="18">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="90"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="iOS 版本" helpers:Loc.Text="LimitedMode.Text.9f60a18f" Foreground="Gray"/>
+                        <TextBlock Grid.Column="1" x:Name="IosText" TextWrapping="Wrap"/>
+                    </Grid>
 
-                    <TextBlock Grid.Row="2" Grid.Column="0" Text="ECID" Foreground="Gray"/>
-                    <TextBlock Grid.Row="2" Grid.Column="1" x:Name="EcidText"
-                               IsTextSelectionEnabled="True" TextWrapping="Wrap"/>
+                    <Grid x:Name="EcidRow" ColumnSpacing="18">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="90"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="ECID" Foreground="Gray"/>
+                        <TextBlock Grid.Column="1" x:Name="EcidText"
+                                   IsTextSelectionEnabled="True" TextWrapping="Wrap"/>
+                    </Grid>
 
-                    <TextBlock Grid.Row="3" Grid.Column="0" x:Name="IdentLabel" Text="UDID" Foreground="Gray"/>
-                    <TextBlock Grid.Row="3" Grid.Column="1" x:Name="UdidText"
-                               IsTextSelectionEnabled="True" TextWrapping="Wrap"/>
-                </Grid>
+                    <Grid x:Name="IBootRow" ColumnSpacing="18" Visibility="Collapsed">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="90"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="iBoot 版本" Foreground="Gray"/>
+                        <TextBlock Grid.Column="1" x:Name="IBootText"
+                                   IsTextSelectionEnabled="True" TextWrapping="Wrap"/>
+                    </Grid>
+
+                    <Grid x:Name="IdentRow" ColumnSpacing="18">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="90"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="IdentLabel" Text="UDID" Foreground="Gray"/>
+                        <TextBlock Grid.Column="1" x:Name="UdidText"
+                                   IsTextSelectionEnabled="True" TextWrapping="Wrap"/>
+                    </Grid>
+                </StackPanel>
 
                 <!-- 操作区：按模式显示不同的按钮 -->
                 <StackPanel Spacing="8" Margin="0,10,0,0">
-                    <Button x:Name="ExitRecoveryButton" Content="退出恢复模式" helpers:Loc.Text="LimitedMode.ExitRecoveryButton" Click="ExitRecovery_Click"
-                            HorizontalAlignment="Center" Style="{StaticResource AccentButtonStyle}"
-                            Visibility="Collapsed"/>
+                    <StackPanel x:Name="DfuButtonsPanel" Orientation="Horizontal" Spacing="12"
+                                HorizontalAlignment="Center" Visibility="Collapsed">
+                        <Button x:Name="ExitDfuButton" Content="退出DFU模式"
+                                Click="ExitDfu_Click" Width="170" Height="44"/>
+                        <Button x:Name="FlashButton" Content="去刷机"
+                                Click="Flash_Click" Width="170" Height="44"/>
+                    </StackPanel>
+                    <StackPanel x:Name="RecoveryButtonsPanel" Orientation="Horizontal" Spacing="12"
+                                HorizontalAlignment="Center" Visibility="Collapsed">
+                        <Button x:Name="ExitRecoveryButton" Content="退出恢复模式" helpers:Loc.Text="LimitedMode.ExitRecoveryButton" Click="ExitRecovery_Click"
+                                Style="{StaticResource AccentButtonStyle}" Width="170" Height="44"/>
+                        <Button x:Name="RecoveryFlashButton" Content="去刷机"
+                                Click="Flash_Click" Width="170" Height="44"/>
+                    </StackPanel>
                     <Button x:Name="RetryButton" Content="重新检测" helpers:Loc.Text="LimitedMode.RetryButton" Click="Retry_Click"
                             HorizontalAlignment="Center" Style="{StaticResource AccentButtonStyle}"
                             Visibility="Collapsed"/>

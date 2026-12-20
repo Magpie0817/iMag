@@ -25,6 +25,8 @@ namespace iMag.Pages
         private readonly ObservableCollection<InfoField> _leftFields = new();
         private readonly ObservableCollection<InfoField> _rightFields = new();
         private readonly DispatcherQueueTimer _timer;
+        private readonly DispatcherQueueTimer _detailsTimeoutTimer;
+        private static readonly TimeSpan DetailsLoadTimeout = TimeSpan.FromMinutes(1);
 
         private string? _currentUdid;
         private InspectionResult? _lastInspection;   // 最近一次验机结果：主题切换后重放，让提示条底色跟上
@@ -35,6 +37,12 @@ namespace iMag.Pages
         private string _lastPresenceKey = "";    // 上次枚举到的「UDID|连接方式」集合摘要（轻量轮询基准）
         private int _presenceMisses;             // 枚举有设备但列表读不到时的重试计数
         private DeviceDetails? _currentDetails;          // 供「详细信息」二级页使用
+        private int _listRefreshSeq;                     // 丢弃过期的设备列表结果
+        private bool _connectionGuideLoaded;
+        private bool _showingConnectionGuide;
+        private DetailLoadState _detailState = DetailLoadState.None;
+        private DeviceDetailsLoadStage _detailsStage = DeviceDetailsLoadStage.Initial;
+        private int _detailsLoadSeq;
         private InfoField? _fmiField;                    // FMI 行（异步更新）
         private CancellationTokenSource? _fmiCts;         // 切换设备时取消上一次 FMI 查询
         // FMI 结果缓存：越狱检测完成 / 开发者模式切换都会重建信息网格（InfoField 换新实例），
@@ -52,9 +60,23 @@ namespace iMag.Pages
         private InfoField? _pendingToggle;
         private Microsoft.UI.Dispatching.DispatcherQueueTimer? _toggleTimer;
 
+        private enum DetailLoadState
+        {
+            None,
+            Loading,
+            Complete,
+            Unavailable,
+        }
+
         public DevicesPage()
         {
             this.InitializeComponent();
+
+            _detailsTimeoutTimer = this.DispatcherQueue.CreateTimer();
+            _detailsTimeoutTimer.Interval = DetailsLoadTimeout;
+            _detailsTimeoutTimer.IsRepeating = false;
+            _detailsTimeoutTimer.Tick += (_, _) => OnDetailsTimeout();
+
             DeviceCombo.ItemsSource = _devices;
             // 订阅全局设备切换：边栏 / 其他页面改选设备后，设备信息页同步高亮并刷新
             App.SelectedDeviceChanged += OnGlobalDeviceChanged;
@@ -70,7 +92,20 @@ namespace iMag.Pages
             RightGrid.ItemsSource = _rightFields;
             RefreshShortcuts();
             // 构造阶段 XAML 名字域偶尔还没注册完（FindName 拿不到），Loaded 再兜一次，幂等
-            Loaded += (_, _) => RefreshShortcuts();
+            Loaded += (_, _) =>
+            {
+                RefreshShortcuts();
+                if (_showingConnectionGuide && ConnectionGuideHost.Content is ConnectionGatePage guide)
+                {
+                    try { guide.ForceRelayout(); } catch { }
+                }
+                else if (!_showingConnectionGuide &&
+                         string.IsNullOrEmpty(App.SelectedDeviceUdid) &&
+                         _devices.Count == 0)
+                {
+                    ShowConnectionGuideView();
+                }
+            };
 
             // 后台轮询：仅探测「是否有设备插入」这一轻量操作，
             // 且只在页面处于激活态时运行；设备集合变化时才做较重的详情读取。
@@ -79,6 +114,87 @@ namespace iMag.Pages
             _timer.Tick += async (_, _) => await PollPresenceAsync();
             _timer.Start();
 
+            if (string.IsNullOrEmpty(App.SelectedDeviceUdid))
+                ShowConnectionGuideView();
+
+            _ = RefreshListAsync();
+        }
+
+        private static bool DeviceReadAllowed()
+            => AppSettings.Instance.PrivacyAccepted && !PolicyConsent.Blocking;
+
+        private bool EnsureConnectionGuide()
+        {
+            if (_connectionGuideLoaded) return true;
+            try
+            {
+                ConnectionGuideHost.Navigate(typeof(ConnectionGatePage), null);
+                _connectionGuideLoaded = true;
+                return true;
+            }
+            catch (Exception ex)
+            {
+                App.Log("设备信息页加载连接引导失败（忽略）: " + ex.Message);
+                return false;
+            }
+        }
+
+        private void ShowConnectionGuideView()
+        {
+            if (!EnsureConnectionGuide()) return;
+            _showingConnectionGuide = true;
+            DeviceInfoScroll.Visibility = Visibility.Collapsed;
+            ConnectionGuideHost.Visibility = Visibility.Visible;
+            if (ConnectionGuideHost.Content is ConnectionGatePage guide)
+            {
+                try { guide.ForceRelayout(); } catch { }
+            }
+        }
+
+        private void ShowDeviceInfoView()
+        {
+            _showingConnectionGuide = false;
+            ConnectionGuideHost.Visibility = Visibility.Collapsed;
+            DeviceInfoScroll.Visibility = Visibility.Visible;
+        }
+
+        private void ApplyNoDeviceUi()
+        {
+            _currentUdid = null;
+            _presenceMisses = 0;
+            ClearDetails();
+            StatusText.Text = L.T("Devices.Status.NoDevice",
+                "未检测到设备，请连接 iPhone / iPad 并信任此电脑",
+                "No device detected. Connect an iPhone or iPad and trust this PC");
+            ShowConnectionGuideView();
+        }
+
+        /// <summary>
+        /// 主窗口确认当前没有任何设备时调用：立即清空设备页并展示“连接设备以继续”，
+        /// 不等设备页自己的 3 秒轮询。也用于拔线后的快速切换。
+        /// </summary>
+        public void ShowNoDeviceNow()
+        {
+            _listRefreshSeq++;
+            _suppressDeviceCombo = true;
+            try
+            {
+                _devices.Clear();
+                DeviceCombo.SelectedIndex = -1;
+            }
+            finally { _suppressDeviceCombo = false; }
+
+            _lastPresenceKey = "";
+            ApplyNoDeviceUi();
+
+            if (!string.IsNullOrEmpty(App.SelectedDeviceUdid))
+                App.SetSelectedDevice(null);
+        }
+
+        /// <summary>主窗口发现设备后，立刻让设备页重新枚举；不依赖 3 秒后台轮询。</summary>
+        public void RefreshNow()
+        {
+            if (!DeviceReadAllowed()) return;
             _ = RefreshListAsync();
         }
 
@@ -89,6 +205,10 @@ namespace iMag.Pages
             // 返回时要重新启动轮询，否则不会再有设备插拔检测。
             // 注意：DispatcherQueueTimer 没有 IsEnabled 属性，用自管标志位避免重复 Start。
             if (!_timerRunning) { _timer.Start(); _timerRunning = true; }
+            // 侧边栏现在始终可见：离开设备页期间设备可能已插入/拔出。
+            // 若回来时页面正显示“无设备”空状态，但系统已经有选中设备，立刻重读一次。
+            if (_showingConnectionGuide && !string.IsNullOrEmpty(App.SelectedDeviceUdid))
+                _ = RefreshListAsync();
             base.OnNavigatedTo(e);
         }
 
@@ -110,7 +230,7 @@ namespace iMag.Pages
         // 切换时才重新读详情。
         private async Task PollPresenceAsync()
         {
-            if (!_isActive) return;
+            if (!_isActive || !DeviceReadAllowed()) return;
             try
             {
                 var entries = await Task.Run(() => DeviceEnumerator.ListAll());
@@ -133,11 +253,14 @@ namespace iMag.Pages
 
         private async Task RefreshListAsync()
         {
+            if (!DeviceReadAllowed()) return;
+            int seq = ++_listRefreshSeq;
             try
             {
                 var devices = await Task.Run(() => _service.GetDevices());
                 this.DispatcherQueue.TryEnqueue(() =>
                 {
+                    if (seq != _listRefreshSeq) return;   // 已有更新的列表结果，丢弃本轮
                     var prevUdid = _currentUdid;
                     bool currentGone = !string.IsNullOrEmpty(prevUdid) &&
                                        !devices.Any(d => d.Udid == prevUdid);
@@ -178,17 +301,15 @@ namespace iMag.Pages
                         {
                             _currentUdid = target.Udid;
                             App.SetSelectedDevice(target.Udid);
-                            _ = LoadDetailsAsync(target.Udid);
+                            ShowDeviceInfoView();
+                            _ = LoadDetailsAsync(target.Udid, target);
                             StatusText.Text = L.F("Devices.F.52054ee8", "已连接 {0} 台设备 | 当前设备已断开，已自动切换到 {1}", "", _devices.Count, target.DeviceName);
                         }
                         else
                         {
                             _currentUdid = null;
                             App.SetSelectedDevice(null);
-                            ClearDetails();
-                            StatusText.Text = L.T("Devices.Status.NoDevice",
-                    "未检测到设备，请连接 iPhone / iPad 并信任此电脑",
-                    "No device detected. Connect an iPhone or iPad and trust this PC");
+                            ApplyNoDeviceUi();
                         }
                         return;
                     }
@@ -197,22 +318,31 @@ namespace iMag.Pages
                     {
                         _currentUdid = target.Udid;
                         App.SetSelectedDevice(target.Udid);
-                        _ = LoadDetailsAsync(target.Udid);
+                        ShowDeviceInfoView();
+                        _ = LoadDetailsAsync(target.Udid, target);
                     }
 
-                    StatusText.Text = _devices.Count == 0
-                        ? L.T("Devices.Status.NoDevice",
-                          "未检测到设备，请连接 iPhone / iPad 并信任此电脑",
-                          "No device detected. Connect an iPhone or iPad and trust this PC")
-                        : L.F("Devices.Status.Connected", "已连接 {0} 台设备", "Connected: {0} device(s)", _devices.Count) + WifiHint();
+                    if (_devices.Count == 0)
+                    {
+                        _currentUdid = null;
+                        App.SetSelectedDevice(null);
+                        ApplyNoDeviceUi();
+                        return;
+                    }
+
+                    ShowDeviceInfoView();
+                    StatusText.Text = L.F("Devices.Status.Connected", "已连接 {0} 台设备", "Connected: {0} device(s)", _devices.Count) + WifiHint();
                 });
             }
             catch (Exception ex)
             {
                 this.DispatcherQueue.TryEnqueue(() =>
+                {
+                    if (seq != _listRefreshSeq) return;
                     StatusText.Text = L.F("Devices.Status.ReadFailed",
                         "读取失败：{0}（是否已安装 iTunes / Apple Devices？）",
-                        "Read failed: {0} (Is iTunes or Apple Devices installed?)", ex.Message));
+                        "Read failed: {0} (Is iTunes or Apple Devices installed?)", ex.Message);
+                });
             }
         }
 
@@ -232,13 +362,15 @@ namespace iMag.Pages
                 if (d.Udid == _currentUdid) return;
                 _currentUdid = d.Udid;
                 App.SetSelectedDevice(d.Udid);   // 写回全局：所有页面即时切换该设备
-                await LoadDetailsAsync(d.Udid);
+                ShowDeviceInfoView();
+                await LoadDetailsAsync(d.Udid, d);
             }
             else
             {
                 _currentUdid = null;
                 App.SetSelectedDevice(null);
-                ClearDetails();
+                if (_devices.Count == 0) ApplyNoDeviceUi();
+                else ClearDetails();
             }
         }
 
@@ -257,7 +389,8 @@ namespace iMag.Pages
             if (string.IsNullOrEmpty(udid))
             {
                 DeviceCombo.SelectedIndex = -1;
-                ClearDetails();
+                if (_devices.Count == 0) ApplyNoDeviceUi();
+                else ClearDetails();
                 return;
             }
             int idx = 0;
@@ -307,36 +440,163 @@ namespace iMag.Pages
             catch (Exception ex) { App.Log("更新 Wi-Fi 提示失败（忽略）: " + ex.Message); }
         }
 
-        private async Task LoadDetailsAsync(string udid)
+        private async Task LoadDetailsAsync(string udid, DeviceInfo? known = null, bool showLoading = true)
         {
+            DeviceInfo? info = known ?? _devices.FirstOrDefault(item =>
+                string.Equals(item.Udid, udid, StringComparison.OrdinalIgnoreCase));
+            bool preserveComplete = !showLoading
+                && _detailState == DetailLoadState.Complete
+                && string.Equals(_currentDetails?.Udid, udid, StringComparison.OrdinalIgnoreCase);
+
+            int seq = ++_detailsLoadSeq;
+            ShowDeviceInfoView();
+            _detailsTimeoutTimer.Stop();
+            _detailsTimeoutTimer.Start();
+
+            if (!preserveComplete)
+            {
+                _detailState = DetailLoadState.Loading;
+                _detailsStage = DeviceDetailsLoadStage.Initial;
+                _currentDetails = BuildInitialDetails(udid, info);
+                ApplyDetailsDisplay(_currentDetails);
+            }
+
             try
             {
-                var details = await Task.Run(() => _service.GetDeviceDetails(udid));
+                DeviceDetails? details = await Task.Run(() => _service.GetDeviceDetails(
+                    udid,
+                    true,
+                    (stage, snapshot) =>
+                    {
+                        if (preserveComplete || stage == DeviceDetailsLoadStage.Complete) return;
+                        this.DispatcherQueue.TryEnqueue(() =>
+                        {
+                            if (seq != _detailsLoadSeq ||
+                                _currentUdid != udid ||
+                                _detailState != DetailLoadState.Loading)
+                                return;
+
+                            _currentDetails = MergeKnownDetails(_currentDetails, snapshot);
+                            _detailsStage = stage;
+                            ApplyDetailsDisplay(_currentDetails);
+                        });
+                    }));
+
                 this.DispatcherQueue.TryEnqueue(() =>
                 {
-                    if (_currentUdid != udid) return; // 用户已切换设备，丢弃过期结果
+                    if (seq != _detailsLoadSeq || _currentUdid != udid) return;
+                    _detailsTimeoutTimer.Stop();
+
+                    if (_detailState == DetailLoadState.Unavailable) return;
+
                     if (details == null)
                     {
-                        StatusText.Text = L.T("Devices.Status.DetailsFailed",
-                        "无法读取设备详情（请确认已信任此电脑）",
-                        "Could not read device details. Make sure the device trusts this PC.");
-                        ClearDetails();
+                        if (_detailState == DetailLoadState.Complete)
+                        {
+                            StatusText.Text = L.T("Devices.Status.DetailsFailed",
+                                "无法读取设备详情（请确认已信任此电脑）",
+                                "Could not read device details. Make sure the device trusts this PC.");
+                            return;
+                        }
+
+                        MarkDetailsUnavailable(L.T("Devices.Status.DetailsFailed",
+                            "无法读取设备详情（请确认已信任此电脑）",
+                            "Could not read device details. Make sure the device trusts this PC."));
                         return;
                     }
-                    Render(details);
+
+                    Render(MergeKnownDetails(_currentDetails, details));
                 });
             }
             catch (Exception ex)
             {
                 this.DispatcherQueue.TryEnqueue(() =>
-                    StatusText.Text = L.F("Devices.Status.DetailsError", "读取详情失败：{0}",
-                            "Failed to read details: {0}", ex.Message));
+                {
+                    if (seq != _detailsLoadSeq || _currentUdid != udid) return;
+                    _detailsTimeoutTimer.Stop();
+
+                    string message = L.F("Devices.Status.DetailsError", "读取详情失败：{0}",
+                        "Failed to read details: {0}", ex.Message);
+                    if (_detailState == DetailLoadState.Unavailable) return;
+                    if (_detailState == DetailLoadState.Complete)
+                    {
+                        StatusText.Text = message;
+                        return;
+                    }
+
+                    MarkDetailsUnavailable(message);
+                });
             }
+        }
+
+        private void MarkDetailsUnavailable(string status)
+        {
+            _detailState = DetailLoadState.Unavailable;
+            if (_currentDetails != null) ApplyDetailsDisplay(_currentDetails);
+            StatusText.Text = status;
+        }
+
+        private static DeviceDetails MergeKnownDetails(DeviceDetails? previous, DeviceDetails incoming)
+        {
+            if (previous == null ||
+                !string.Equals(previous.Udid, incoming.Udid, StringComparison.OrdinalIgnoreCase))
+                return incoming;
+
+            DeviceDetails merged = incoming.Snapshot();
+            merged.DeviceName ??= previous.DeviceName;
+            merged.DeviceClass ??= previous.DeviceClass;
+            merged.ProductType ??= previous.ProductType;
+            merged.ProductVersion ??= previous.ProductVersion;
+            merged.MarketingName ??= previous.MarketingName;
+            merged.Cpu ??= previous.Cpu;
+            merged.SerialNumber ??= previous.SerialNumber;
+            merged.BatteryLevel ??= previous.BatteryLevel;
+            return merged;
+        }
+
+        private void OnDetailsTimeout()
+        {
+            _detailsTimeoutTimer.Stop();
+            if (_detailState != DetailLoadState.Loading) return;
+
+            MarkDetailsUnavailable(L.T("Devices.Status.DetailsTimeout",
+                "读取超时，部分数据无法读取",
+                "Read timed out; some data is unavailable"));
         }
 
         private void Render(DeviceDetails d)
         {
+            _detailState = DetailLoadState.Complete;
+            _detailsStage = DeviceDetailsLoadStage.Complete;
+            ApplyDetailsDisplay(d);
+
+            // 连接设备后自动上传验机数据到服务器，并比对历史记录是否异常
+            RunInspectionAsync(d);
+
+            // 越狱检测：每台设备只跑一次（结果进程内缓存），跑完重建信息网格
+            StartJailbreakCheck(d.Udid);
+
+            // FMI（查找我的 iPhone / 激活锁）：仅开发人员模式下显示并查询
+            if (AppSettings.Instance.DeveloperMode)
+                StartFmiCheck(d);
+            else
+            {
+                _fmiCts?.Cancel();
+                FmiBar.Visibility = Visibility.Collapsed;
+            }
+
+            // 基带信息：先显示版本号，异步比对后补「原基带 / 非原基带」
+            StartBasebandCheck(d);
+        }
+
+        private void ApplyDetailsDisplay(DeviceDetails d)
+        {
             _currentDetails = d;
+            bool loading = _detailState == DetailLoadState.Loading;
+            bool unavailable = _detailState == DetailLoadState.Unavailable;
+            string loadingText = L.T("Devices.FieldLoading", "正在加载…", "Loading...");
+            string unknownText = L.T("Common.Unknown", "未知", "Unknown");
+            string missingText = loading ? loadingText : (unavailable ? unknownText : "");
 
             // 激活状态回写全局：未激活时边栏收起应用管理 / 数据管理，激活后自动出现
             if (!string.IsNullOrWhiteSpace(d.ActivationState) &&
@@ -347,16 +607,15 @@ namespace iMag.Pages
             // Wi-Fi 链路只读：显示提示条并收起设备操作按钮
             UpdateWirelessUi(d.Connection == DeviceConnectionKind.Network);
 
-            // 连接设备后自动上传验机数据到服务器，并比对历史记录是否异常
-            RunInspectionAsync(d);
-
             // 左侧真机模型图：按 ProductType 在线加载；加载失败回退到图标
             LoadPhoneImage(d.ProductType);
 
             // 左侧手机模型
             PhoneName.Text = d.DeviceName ?? d.MarketingName ?? L.T("Common.IosDevice", "iOS 设备", "iOS device");
             PhoneModel.Text = d.MarketingName ?? d.ProductType ?? "";
-            PhoneBattery.Text = d.BatteryLevel.HasValue ? $"{d.BatteryLevel}%" : "--%";
+            PhoneBattery.Text = d.BatteryLevel.HasValue
+                ? $"{d.BatteryLevel}%"
+                : (loading ? loadingText : (unavailable ? unknownText : "--%"));
             PhoneCharging.Visibility = d.BatteryIsCharging == true ? Visibility.Visible : Visibility.Collapsed;
             // 明确「不在充电」（false）时才提示；读不到（null）不提示，避免误报
             PhoneNotCharging.Visibility = d.BatteryIsCharging == false ? Visibility.Visible : Visibility.Collapsed;
@@ -378,7 +637,23 @@ namespace iMag.Pages
             string capText = FormatCapacity(d.TotalBytes);
             if (capText == "—") capText = "";
             string colorText = string.IsNullOrWhiteSpace(d.DeviceColor) ? "" : d.DeviceColor!.Trim();
-            CardSub.Text = string.Join(" | ", new[] { capText, colorText }.Where(s => s.Length > 0));
+            if (loading || unavailable)
+            {
+                if (capText.Length == 0 && colorText.Length == 0)
+                {
+                    CardSub.Text = missingText;
+                }
+                else
+                {
+                    if (capText.Length == 0) capText = missingText;
+                    if (colorText.Length == 0) colorText = missingText;
+                    CardSub.Text = string.Join(" | ", new[] { capText, colorText }.Where(s => s.Length > 0));
+                }
+            }
+            else
+            {
+                CardSub.Text = string.Join(" | ", new[] { capText, colorText }.Where(s => s.Length > 0));
+            }
             // Wi-Fi 链路：在「容量 · 颜色」后面补一个无线图标。
             // 连接方式不再单列一行（用户从这条链路标记就能分辨当前读的是哪条链路），
             // 图标比文字更省地方，也不会因为「USB」这种无关信息占掉一格网格。
@@ -386,36 +661,59 @@ namespace iMag.Pages
                 ? Visibility.Visible : Visibility.Collapsed;
             CardBattery.Text = d.BatteryLevel.HasValue
                 ? $"{d.BatteryLevel}%"
-                : L.T("Common.Unknown", "未知", "Unknown");
+                : (loading ? loadingText : unknownText);
             CardChargeIcon.Visibility = d.BatteryIsCharging == true ? Visibility.Visible : Visibility.Collapsed;
             CardNotCharging.Visibility = d.BatteryIsCharging == false ? Visibility.Visible : Visibility.Collapsed;
 
             // 两列信息网格（含开发者模式控制项）
             RebuildFields(d);
 
-            // 越狱检测：每台设备只跑一次（结果进程内缓存），跑完重建信息网格
-            StartJailbreakCheck(d.Udid);
-
-            // FMI（查找我的 iPhone / 激活锁）：仅开发人员模式下显示并查询
-            if (AppSettings.Instance.DeveloperMode)
-                StartFmiCheck(d);
-            else
-            {
-                _fmiCts?.Cancel();
-                FmiBar.Visibility = Visibility.Collapsed;
-            }
-
-            // 基带信息：先显示版本号，异步比对后补「原基带 / 非原基带」
-            StartBasebandCheck(d);
-
             // 磁盘容量条
             RenderDisk(d);
+
+            SetDetailActionsEnabled(_detailState is DetailLoadState.Complete or DetailLoadState.Unavailable);
+        }
+
+        private static DeviceDetails BuildInitialDetails(string udid, DeviceInfo? info)
+        {
+            var initial = new DeviceDetails
+            {
+                Udid = udid,
+                DeviceName = info?.DeviceName,
+                DeviceClass = info?.DeviceClass,
+                ProductType = info?.ProductType,
+                ProductVersion = info?.ProductVersion,
+                SerialNumber = info?.SerialNumber,
+                BatteryLevel = info?.BatteryLevel,
+                Connection = info?.Connection ?? App.SelectedDeviceConnection,
+            };
+
+            if (!string.IsNullOrWhiteSpace(initial.ProductType))
+            {
+                var (name, cpu) = DeviceModelMap.Resolve(initial.ProductType);
+                if (!string.IsNullOrWhiteSpace(name) &&
+                    !string.Equals(name, initial.ProductType, StringComparison.OrdinalIgnoreCase))
+                    initial.MarketingName = name;
+                initial.Cpu = cpu;
+            }
+
+            return initial;
+        }
+
+        private void SetDetailActionsEnabled(bool enabled)
+        {
+            DetailsBtn.IsEnabled = enabled;
+            VerifyBtn.IsEnabled = enabled;
+            BasebandBtn.IsEnabled = enabled;
         }
 
         /// <summary>重建两列信息网格（含开发者模式控制项），并定位 FMI / 基带行。</summary>
         private void RebuildFields(DeviceDetails d)
         {
-            var fields = BuildFields(d);
+            var fields = BuildFields(
+                d,
+                final: _detailState == DetailLoadState.Complete,
+                unavailable: _detailState == DetailLoadState.Unavailable);
             _leftFields.Clear();
             _rightFields.Clear();
             for (int i = 0; i < fields.Count; i++)
@@ -447,6 +745,16 @@ namespace iMag.Pages
         {
             if (_currentDetails == null) return;
             RebuildFields(_currentDetails);
+            if (_detailState != DetailLoadState.Complete)
+            {
+                _fmiCts?.Cancel();
+                FmiBar.Visibility = Visibility.Collapsed;
+                _basebandCts?.Cancel();
+                BusyRing.IsActive = false;
+                BusyRing.Visibility = Visibility.Collapsed;
+                return;
+            }
+
             if (AppSettings.Instance.DeveloperMode)
                 StartFmiCheck(_currentDetails);
             else
@@ -480,7 +788,7 @@ namespace iMag.Pages
             }
         }
 
-        private static List<InfoField> BuildFields(DeviceDetails d)
+        private static List<InfoField> BuildFields(DeviceDetails d, bool final, bool unavailable)
         {
             string Dash(string? s) => string.IsNullOrEmpty(s) ? "—" : s;
 
@@ -516,8 +824,10 @@ namespace iMag.Pages
                 var fmi = new InfoField("FMI 激活锁", L.T("Devices.Fmi.LookingUp", "正在查找…", "Looking up..."))
                 {
                     DisplayLabel = L.T("Field.Fmi", "FMI 激活锁", "FMI activation lock"),
-                    LinkText = L.T("Devices.Fmi.Requery", "重新查询", "Look up again"),
-                    LinkKey = "fmi",
+                    // 加载阶段基础字段还没齐（可能暂时没有序列号 / IMEI），先不给「重新查询」，
+                    // 否则提前点一次会把“没有标识”的结论缓存下来，最终阶段就不会再真正查询。
+                    LinkText = final ? L.T("Devices.Fmi.Requery", "重新查询", "Look up again") : null,
+                    LinkKey = final ? "fmi" : null,
                 };
                 list.Add(fmi);
             }
@@ -548,11 +858,51 @@ namespace iMag.Pages
                     DisplayLabel = L.T("Field.NandInfo", "NAND 信息", "NAND info"),
                 });
 
-            // 取不到的键值直接不展示：iPad / iPod 没有蜂窝基带，就永远不会有串号，
-            // 留一排「—」既占位又让人以为是读取失败。链接字段（电池信息）除外 ——
-            // 它的价值在跳转，不在数值。
-            return list.Where(f => !IsBlankField(f)).ToList();
+            if (final)
+            {
+                // 取不到的键值直接不展示：iPad / iPod 没有蜂窝基带，就永远不会有串号，
+                // 留一排「—」既占位又让人以为是读取失败。链接字段（电池信息）除外 ——
+                // 它的价值在跳转，不在数值。
+                return list.Where(f => !IsBlankField(f)).ToList();
+            }
+
+            string loadingText = L.T("Devices.FieldLoading", "正在加载…", "Loading...");
+            string unavailableText = L.T("Devices.FieldUnavailable", "数据无法读取", "Unavailable");
+            string unknownText = L.T("Common.Unknown", "未知", "Unknown");
+            string checkingText = L.T("Field.Checking", "检测中…", "Checking...");
+            string fmiLookingText = L.T("Devices.Fmi.LookingUp", "正在查找…", "Looking up...");
+
+            foreach (var f in list)
+            {
+                bool missing = IsMissingValue(f.Value) || f.Value == loadingText;
+                if (unavailable)
+                {
+                    if (f.Label == "越狱状态" &&
+                        (IsMissingValue(f.Value) || f.Value == checkingText))
+                    {
+                        f.Value = unknownText;
+                    }
+                    else if (f.Label == "FMI 激活锁" &&
+                             (IsMissingValue(f.Value) || f.Value == fmiLookingText))
+                    {
+                        f.Value = unknownText;
+                    }
+                    else if (missing)
+                    {
+                        f.Value = unavailableText;
+                    }
+                }
+                else if (IsMissingValue(f.Value) || f.Value == loadingText)
+                {
+                    f.Value = loadingText;
+                }
+            }
+
+            return list;
         }
+
+        private static bool IsMissingValue(string? value)
+            => string.IsNullOrWhiteSpace(value) || value == "—";
 
         /// <summary>值是否为空/「—」（链接字段永远算「非空」，否则会连同入口一起消失）。</summary>
         private static bool IsBlankField(InfoField f)
@@ -1002,7 +1352,8 @@ namespace iMag.Pages
             try
             {
                 await RefreshListAsync();
-                if (_currentUdid != null) await LoadDetailsAsync(_currentUdid);
+                if (_currentUdid != null && _detailState != DetailLoadState.Loading)
+                    await LoadDetailsAsync(_currentUdid, showLoading: false);
             }
             catch (Exception ex) { App.Log("激活后刷新设备信息失败（忽略）: " + ex.Message); }
         }
@@ -1020,13 +1371,15 @@ namespace iMag.Pages
 
         private void Details_Click(object sender, RoutedEventArgs e)
         {
-            if (_currentDetails == null) return;
+            if (_currentDetails == null || _detailState is DetailLoadState.Loading or DetailLoadState.None)
+                return;
             try { Frame.Navigate(typeof(DeviceDetailsPage), _currentDetails); }
             catch (Exception ex) { App.Log("详细信息页导航失败（忽略）: " + ex.Message); }
         }
 
         private void Verify_Click(object sender, RoutedEventArgs e)
         {
+            if (_detailState is DetailLoadState.Loading or DetailLoadState.None) return;
             if (string.IsNullOrEmpty(_currentUdid))
             {
                 _ = ShowTodoAsync(
@@ -1049,7 +1402,8 @@ namespace iMag.Pages
         /// </summary>
         private async Task RunBasebandCheckAsync()
         {
-            if (string.IsNullOrEmpty(_currentUdid) || _currentDetails == null)
+            if (string.IsNullOrEmpty(_currentUdid) || _currentDetails == null ||
+                _detailState is DetailLoadState.Loading or DetailLoadState.None)
             {
                 _ = ShowTodoAsync(
                     L.T("Devices.BasebandCheck", "基带检查", "Baseband check"),
@@ -1335,20 +1689,41 @@ namespace iMag.Pages
             {
                 long used = Math.Max(0, d.TotalBytes.Value - d.FreeBytes.Value);
                 double pct = (double)used / d.TotalBytes.Value;
+                DiskBar.IsIndeterminate = false;
                 DiskBar.Value = pct * 100;
                 DiskText.Text = L.F("Devices.DiskUsage", "已用 {0} / 共 {1}（标称 {2}）",
                     "Used {0} / Total {1} (nominal {2})",
                     FormatCapacityExact(used), FormatCapacityExact(d.TotalBytes.Value), FormatCapacity(d.TotalBytes.Value));
                 DiskPanel.Visibility = Visibility.Visible;
             }
+            else if (_detailState == DetailLoadState.Loading &&
+                     (int)_detailsStage < (int)DeviceDetailsLoadStage.Disk)
+            {
+                DiskBar.IsIndeterminate = true;
+                DiskBar.Value = 0;
+                DiskText.Text = L.T("Devices.DiskLoading", "正在加载存储信息…", "Loading storage...");
+                DiskPanel.Visibility = Visibility.Visible;
+            }
+            else if (_detailState == DetailLoadState.Unavailable)
+            {
+                DiskBar.IsIndeterminate = false;
+                DiskBar.Value = 0;
+                DiskText.Text = L.T("Devices.DiskUnavailable", "存储信息无法读取", "Storage info unavailable");
+                DiskPanel.Visibility = Visibility.Visible;
+            }
             else
             {
+                DiskBar.IsIndeterminate = false;
                 DiskPanel.Visibility = Visibility.Collapsed;
             }
         }
 
         private void ClearDetails()
         {
+            _detailsTimeoutTimer.Stop();
+            _detailsLoadSeq++;
+            _detailState = DetailLoadState.None;
+            _detailsStage = DeviceDetailsLoadStage.Initial;
             _currentDetails = null;
             _fmiField = null;
             _fmiCts?.Cancel();
@@ -1367,7 +1742,9 @@ namespace iMag.Pages
             _leftFields.Clear();
             _rightFields.Clear();
             FmiBar.Visibility = Visibility.Collapsed;
+            DiskBar.IsIndeterminate = false;
             DiskPanel.Visibility = Visibility.Collapsed;
+            SetDetailActionsEnabled(false);
             // 详情读失败 / 切换设备时也要保持「这是 Wi-Fi 设备」的提示，
             // 否则功能被禁用却没有任何解释
             UpdateWirelessUi(App.SelectedDeviceIsWireless);
@@ -1474,7 +1851,8 @@ namespace iMag.Pages
         private async void Refresh_Click(object sender, RoutedEventArgs e)
         {
             await RefreshListAsync();
-            if (_currentUdid != null) await LoadDetailsAsync(_currentUdid);
+            if (_currentUdid != null && _detailState != DetailLoadState.Loading)
+                await LoadDetailsAsync(_currentUdid, showLoading: false);
         }
 
         private async void Restart_Click(object sender, RoutedEventArgs e)

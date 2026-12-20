@@ -13,7 +13,7 @@
   <Identity
     Name="iMarth.iMag-iOS"
     Publisher="CN=12B87086-68B7-4923-9990-7F9E8A8A77F9"
-    Version="1.0.8.0" />
+    Version="1.0.9.4" />
 
   <mp:PhoneIdentity PhoneProductId="51b42102-b824-44cb-927f-297e6924bd7e" PhonePublisherId="00000000-0000-0000-0000-000000000000"/>
 

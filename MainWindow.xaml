@@ -215,7 +215,8 @@
                    HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
         </NavigationView>
 
-        <!-- 未连接设备时的引导页。Background 必须显式 Transparent：
+        <!-- 设备未信任 / 特殊接管时使用的覆盖页；无设备时的“连接设备以继续”
+             已经并入设备信息页。Background 必须显式 Transparent：
              Frame 默认会画一层主题底色，窗口的透明度就透不到这里（页面看起来是黑的）。 -->
         <Frame x:Name="GateFrame" Visibility="Visible" Background="Transparent"
                HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
