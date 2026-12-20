@@ -321,6 +321,33 @@
     <Message Importance="high" Text="使用自编译原生库，已排除 NuGet 同名副本：@(_ConflictingNative->'%(Filename)%(Extension)', ', ')" />
   </Target>
 
+  <!--
+    NuGet 的 imobiledevice-net 会顺带复制一整套上游命令行工具。iMag 的界面已经从
+    进程内库调用实现进入恢复模式、恢复/DFU 识别与退出、日志、刷机等功能；这些单功能 exe
+    多数没有调用点，这里只保留代码实际启动的 idevicerestore / idevicesyslog，并同时去掉
+    只被旧工具用到的旧 OpenSSL 1.1、libxml2、libusb0、readline 等运行库。
+    这样既不加新壳，也不影响任何现有页面；后续若要增加工具调用，应从这份清单里
+    明确加回对应文件。
+  -->
+  <PropertyGroup>
+    <_UnusedBundledFiles>;idevice_id.exe;ideviceactivation.exe;idevicebackup.exe;idevicebackup2.exe;idevicecrashreport.exe;idevicedate.exe;idevicedebug.exe;idevicedebugserverproxy.exe;idevicediagnostics.exe;ideviceenterrecovery.exe;ideviceimagemounter.exe;ideviceinfo.exe;ideviceinstaller.exe;idevicename.exe;idevicenotificationproxy.exe;idevicepair.exe;ideviceprovision.exe;idevicescreenshot.exe;ios_webkit_debug_proxy.exe;iproxy.exe;plistutil.exe;plist_cmp.exe;plist_test.exe;usbmuxd.exe;irecovery.exe;ideviceactivation.dll;imobiledevice-net-lighthouse.dll;libcrypto-1_1-x64.dll;libssl-1_1-x64.dll;libusb0.dll;libxml2.dll;iconv-2.dll;lzma.dll;pcre.dll;pcreposix.dll;pthreadVC3.dll;readline.dll;</_UnusedBundledFiles>
+  </PropertyGroup>
+
+  <Target Name="DropUnusedBundledFiles" AfterTargets="ResolveAssemblyReferences">
+    <ItemGroup>
+      <_UnusedBundledFileCopy Remove="@(_UnusedBundledFileCopy)" />
+      <_UnusedBundledFileCopy Include="@(ReferenceCopyLocalPaths)" Condition="$(_UnusedBundledFiles.Contains(';%(Filename)%(Extension);'))" />
+      <ReferenceCopyLocalPaths Remove="@(_UnusedBundledFileCopy)" />
+    </ItemGroup>
+    <Message Importance="high" Text="已排除未使用的上游工具/旧依赖：@(_UnusedBundledFileCopy->'%(Filename)%(Extension)', ', ')" />
+  </Target>
+
+  <!-- 增量构建不会自动清理上次留在输出目录里的旧文件；把已经淘汰的副本也删掉。
+       这里只按明确的文件名删除，不会动应用自己的原生库、XBF 或资源。 -->
+  <Target Name="DeleteUnusedBundledFilesFromOutput" AfterTargets="Build" Condition="'$(HasCustomNative)' == 'true'">
+    <Delete Files="@(_UnusedBundledFileCopy->'$(OutDir)%(Filename)%(Extension)')" />
+  </Target>
+
   <!-- F5 / 直接运行：确保输出目录里的文件确实是新的（从 NuGet 缓存拷过来的文件可能是只读的） -->
   <Target Name="OverwriteCustomNative" AfterTargets="Build" Condition="'$(HasCustomNative)' == 'true'">
     <Copy SourceFiles="@(_CustomNativeDll)" DestinationFolder="$(OutDir)" OverwriteReadOnlyFiles="true" SkipUnchangedFiles="false" />

@@ -5,7 +5,7 @@ using System.Text;
 namespace iMag.Services;
 
 /// <summary>
-/// 极快的 Apple DFU / 恢复模式物理存在检查。
+/// 极快的 Apple USB 物理存在检查（DFU / 恢复 / 正常模式）。
 ///
 /// 故意不查询 WinRT DeviceInformation（它在部分机器上会在拔线瞬间卡住/返回旧结果），
 /// 也不启动 irecovery.exe；只枚举 Windows USB 类设备节点，并顺带复用 WinUsbDfu 的设备接口枚举。
@@ -60,6 +60,101 @@ internal static class AppleUsbPresence
 
         // 任何一路查询失败都保守地认为仍连接，避免驱动/系统抖动时误踢用户。
         return queryFailed;
+    }
+
+    /// <summary>
+    /// 指定的正常模式设备是否仍以 USB 设备节点存在（按 UDID 匹配 PnP 实例 ID）。
+    /// 只用于正常拔线时的快速初筛；Wi-Fi 是否还有连接由调用方再枚举 usbmux 确认。
+    /// </summary>
+    internal static bool HasNormalDevice(string? udid)
+    {
+        if (string.IsNullOrWhiteSpace(udid)) return false;
+        // 新版设备的 UDID 可能带连字符，而 PnP 实例 ID 里不会带，比较前统一去掉。
+        string idNeedle = udid.Trim().Replace("-", "");
+        if (idNeedle.Length == 0) return false;
+
+        Guid classGuid = UsbClassGuid;
+        IntPtr set = SetupDiGetClassDevsW(ref classGuid, IntPtr.Zero, IntPtr.Zero, 0x02);
+        if (set == new IntPtr(-1))
+            throw new InvalidOperationException("SetupDiGetClassDevsW failed: " + Marshal.GetLastWin32Error());
+
+        try
+        {
+            for (uint i = 0; i < 400; i++)
+            {
+                var info = new SP_DEVINFO_DATA();
+                info.cbSize = Marshal.SizeOf(typeof(SP_DEVINFO_DATA));
+                if (!SetupDiEnumDeviceInfo(set, i, ref info)) break;
+
+                var id = new StringBuilder(1024);
+                if (!SetupDiGetDeviceInstanceIdW(set, ref info, id, (uint)id.Capacity, out _))
+                    continue;
+
+                string instanceId = id.ToString();
+                if (IsAppleDfuOrRecovery(instanceId)) continue;
+                if (instanceId.IndexOf("VID_05AC", StringComparison.OrdinalIgnoreCase) >= 0 &&
+                    instanceId.Replace("-", "").IndexOf(idNeedle, StringComparison.OrdinalIgnoreCase) >= 0)
+                    return true;
+            }
+        }
+        finally
+        {
+            SetupDiDestroyDeviceInfoList(set);
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// 当前是否有任意一台正常模式 Apple 移动设备（用于接入瞬间显示“正在连接设备”）。
+    /// 只认 UDID 形式的 PnP 实例（40 位或 24 位十六进制），避免把 Apple 键盘/鼠标等外设当成手机。
+    /// </summary>
+    internal static bool HasAnyNormalDevice()
+    {
+        Guid classGuid = UsbClassGuid;
+        IntPtr set = SetupDiGetClassDevsW(ref classGuid, IntPtr.Zero, IntPtr.Zero, 0x02);
+        if (set == new IntPtr(-1))
+            throw new InvalidOperationException("SetupDiGetClassDevsW failed: " + Marshal.GetLastWin32Error());
+
+        try
+        {
+            for (uint i = 0; i < 400; i++)
+            {
+                var info = new SP_DEVINFO_DATA();
+                info.cbSize = Marshal.SizeOf(typeof(SP_DEVINFO_DATA));
+                if (!SetupDiEnumDeviceInfo(set, i, ref info)) break;
+
+                var id = new StringBuilder(1024);
+                if (!SetupDiGetDeviceInstanceIdW(set, ref info, id, (uint)id.Capacity, out _))
+                    continue;
+
+                string instanceId = id.ToString();
+                if (instanceId.IndexOf("VID_05AC", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                if (IsAppleDfuOrRecovery(instanceId)) continue;
+
+                int slash = instanceId.LastIndexOf('\\');
+                string tail = slash >= 0 ? instanceId.Substring(slash + 1) : instanceId;
+                string normalized = tail.Replace("-", "");
+                if (normalized.Length != 24 && normalized.Length != 40) continue;
+
+                bool hex = true;
+                for (int c = 0; c < normalized.Length; c++)
+                {
+                    if (!Uri.IsHexDigit(normalized[c]))
+                    {
+                        hex = false;
+                        break;
+                    }
+                }
+                if (hex) return true;
+            }
+        }
+        finally
+        {
+            SetupDiDestroyDeviceInfoList(set);
+        }
+
+        return false;
     }
 
     private static bool HasUsbClassDfuOrRecovery()

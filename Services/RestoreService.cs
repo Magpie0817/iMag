@@ -1,7 +1,10 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
+using iMobileDevice;
+using iMobileDevice.Lockdown;
 
 namespace iMag.Services;
 
@@ -24,39 +27,66 @@ public sealed class RestoreService
     public bool IsRunning => _proc != null && !_proc.HasExited;
 
     /// <summary>
-    /// 把设备切换到恢复模式（ideviceenterrecovery）。
+    /// 把设备切换到恢复模式。
+    /// 直接调用已随应用加载的 libimobiledevice，不再单独带一个 ideviceenterrecovery.exe。
+    /// iOS 14.5 起首次 lockdown 会话会被拒绝，需要和上游工具一样改用带配对的握手客户端重试。
     /// idevicerestore 自己也会切，但先在正常模式下跑会多绕一圈 FDR 失败，日志很乱且更慢。
     /// </summary>
     public static (bool Ok, string Output) EnterRecoveryMode(string? udid)
     {
+        var target = (udid ?? "").Trim();
+        if (target.Length == 0) return (false, "没有可用的设备 UDID");
+
         try
         {
-            var exe = Path.Combine(AppContext.BaseDirectory, "ideviceenterrecovery.exe");
-            if (!File.Exists(exe)) return (false, "未找到 ideviceenterrecovery.exe");
-
-            var psi = new ProcessStartInfo
+            NativeGate.EnsureLoaded();
+            lock (NativeGate.Gate)
             {
-                FileName = exe,
-                Arguments = string.IsNullOrWhiteSpace(udid) ? "" : "\"" + udid.Trim() + "\"",
-                UseShellExecute = false,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                CreateNoWindow = true,
-                WorkingDirectory = Path.GetDirectoryName(exe) ?? AppContext.BaseDirectory
-            };
+                if (!DeviceEnumerator.TryOpen(target, out var device, out var openError))
+                    return (false, "无法打开设备：" + openError);
 
-            using var p = Process.Start(psi);
-            if (p == null) return (false, "启动 ideviceenterrecovery 失败");
+                using (device)
+                {
+                    var ld = LibiMobileDevice.Instance.Lockdown;
+                    var open = ld.lockdownd_client_new(device, out var client, "iMag");
+                    if (open != LockdownError.Success || client == null)
+                        return (false, "无法连接 lockdownd：" + LockdownErrorText(open));
 
-            var output = p.StandardOutput.ReadToEnd() + p.StandardError.ReadToEnd();
-            if (!p.WaitForExit(15000))
-            {
-                try { p.Kill(entireProcessTree: true); } catch { }
-                return (false, "进入恢复模式超时");
+                    LockdownError result;
+                    using (client)
+                        result = ld.lockdownd_enter_recovery(client);
+
+                    if (result == LockdownError.SessionInactive)
+                    {
+                        var handshake = ld.lockdownd_client_new_with_handshake(device, out var paired, "iMag");
+                        if (handshake != LockdownError.Success || paired == null)
+                            return (false, "配对握手失败：" + LockdownErrorText(handshake));
+
+                        using (paired)
+                            result = ld.lockdownd_enter_recovery(paired);
+                    }
+
+                    if (result != LockdownError.Success)
+                        return (false, "进入恢复模式失败：" + LockdownErrorText(result));
+
+                    return (true, "设备正在进入恢复模式。");
+                }
             }
-            return (p.ExitCode == 0, output.Trim());
         }
         catch (Exception ex) { return (false, ex.Message); }
+    }
+
+    private static string LockdownErrorText(LockdownError error)
+    {
+        try
+        {
+            var ptr = LibiMobileDevice.Instance.Lockdown.lockdownd_strerror(error);
+            var text = ptr == IntPtr.Zero ? null : Marshal.PtrToStringAnsi(ptr);
+            if (!string.IsNullOrWhiteSpace(text))
+                return $"{error} ({text})";
+        }
+        catch { /* 仅用于错误提示，取不到文案就退回枚举名 */ }
+        return error.ToString();
     }
 
     /// <summary>开始刷机。返回 false 表示启动失败（原因记在日志里）。</summary>

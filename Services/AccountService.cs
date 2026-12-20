@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
@@ -180,6 +180,8 @@ public sealed class MyDevice
     public string? ProductType { get; init; }
     public int ConnectCount { get; init; }
     public string? Ecid { get; init; }
+    /// <summary>存储容量（例如 16 GB / 128 GB / 1 TB）。</summary>
+    public string? Capacity { get; init; }
     public string? FirstSeen { get; init; }
     public string? LastSeen { get; init; }
 
@@ -1177,12 +1179,17 @@ public sealed class AccountService : INotifyPropertyChanged
     /// 记录「该账号连接过这台设备」。忘记密码靠它验证两台设备的序列号。
     /// 未登录 / 未配置服务器时静默忽略。
     /// </summary>
-    public async Task RecordDeviceAsync(string? udid, string? serial, string? iosVersion, string? productType, string? ecid = null)
+    public async Task RecordDeviceAsync(string? udid, string? serial, string? iosVersion, string? productType, string? ecid = null, string? capacity = null)
     {
         try
         {
             var token = GetAccessToken(AccountProvider.Passport);
             if (string.IsNullOrWhiteSpace(token) || string.IsNullOrWhiteSpace(udid)) return;
+            // 只保存完整的正常模式设备资料：DFU / 恢复模式或读取失败时传上来的空机型 / 空系统 /
+            // 空序列号会把服务器上已有的真实设备记录覆盖成“iOS 设备 / SN —”。这里再兜一层。
+            if (string.IsNullOrWhiteSpace(serial) || string.IsNullOrWhiteSpace(iosVersion) ||
+                string.IsNullOrWhiteSpace(productType))
+                return;
 
             var (ok, _) = await PostAccountAsync(new
             {
@@ -1192,7 +1199,8 @@ public sealed class AccountService : INotifyPropertyChanged
                 serial = serial ?? "",
                 iosVersion = iosVersion ?? "",
                 productType = productType ?? "",
-                ecid = ecid ?? ""
+                ecid = ecid ?? "",
+                capacity = capacity ?? ""
             }).ConfigureAwait(true);
 
             // 连接次数已 +1：广播一次，让正打开的账户页立即重新拉取资料，
@@ -1309,6 +1317,7 @@ public sealed class AccountService : INotifyPropertyChanged
                         ProductType = Str(d, "productType"),
                         ConnectCount = Int(d, "connectCount"),
                         Ecid = Str(d, "ecid"),
+                        Capacity = Str(d, "capacity"),
                         FirstSeen = Str(d, "firstSeen"),
                         LastSeen = Str(d, "lastSeen"),
                         Hidden = Bool(d, "isHidden", false)
@@ -1376,6 +1385,7 @@ public sealed class AccountService : INotifyPropertyChanged
                         ProductType = Str(d, "productType"),
                         IosVersion = Str(d, "iosVersion"),
                         Ecid = Str(d, "ecid"),
+                        Capacity = Str(d, "capacity"),
                         ConnectCount = Int(d, "connectCount"),
                         FirstSeen = Str(d, "firstSeen"),
                         LastSeen = Str(d, "lastSeen")
@@ -1987,6 +1997,7 @@ public sealed class AccountService : INotifyPropertyChanged
                     IosVersion = Str(d, "iosVersion"),
                     ProductType = Str(d, "productType"),
                     Ecid = Str(d, "ecid"),
+                    Capacity = Str(d, "capacity"),
                     ConnectCount = Int(d, "connectCount"),
                     FirstSeen = Str(d, "firstSeen"),
                     LastSeen = Str(d, "lastSeen")

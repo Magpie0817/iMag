@@ -19,8 +19,8 @@ namespace iMag.Services;
 /// - 下次再进恢复模式，只有「本次 SRTG == 上次记录的 SRTG」才认为没刷机，才使用记下的 iOS 版本；
 ///   不一致说明刷过系统，一律显示「—」。
 ///
-/// 设备以前没在本机连过时，本地没有记录，只能靠服务器的 iBoot 对照表给出版本或版本区间
-/// （见 IbootMapService）。
+/// 设备以前没在本机连过时，本地没有记录；恢复 / DFU 模式不再向服务器查询 iBoot，
+/// iBoot 版本由本机直接读取设备 recovery 环境的 build-version。
 /// </summary>
 public static class DeviceIosCache
 {

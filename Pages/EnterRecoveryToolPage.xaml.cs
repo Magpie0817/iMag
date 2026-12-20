@@ -8,7 +8,7 @@ using iMag.Services;
 namespace iMag.Pages;
 
 /// <summary>
-/// 小工具：把已连接的设备重启到恢复模式（ideviceenterrecovery）。
+/// 小工具：把已连接的设备重启到恢复模式（应用内 libimobiledevice，不再带独立 exe）。
 /// 不清数据；之后可以刷机，或在恢复模式页退出恢复模式。
 /// </summary>
 public sealed partial class EnterRecoveryToolPage : Page, IMultiTaskHosted

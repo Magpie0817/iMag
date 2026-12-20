@@ -177,14 +177,19 @@ public class LibiMobileDeviceService : IDeviceService
     public DeviceDetails? GetDeviceDetails(
         string udid,
         bool allowPair = true,
-        Action<DeviceDetailsLoadStage, DeviceDetails>? progress = null)
+        Action<DeviceDetailsLoadStage, DeviceDetails>? progress = null,
+        bool fastTrust = false)
     {
-        DiagTracer.Trace("Device", $"GetDeviceDetails 开始 udid={udid} allowPair={allowPair}");
+        DiagTracer.Trace("Device", $"GetDeviceDetails 开始 udid={udid} allowPair={allowPair} fastTrust={fastTrust}");
         NativeGate.EnsureLoaded();
         DeviceDetails? result = null;
         lock (NativeGate.Gate)
         {
-            var deviceHandle = DeviceEnumerator.Open(udid);
+            if (!DeviceEnumerator.TryOpen(udid, out var deviceHandle, out var openError))
+            {
+                DiagTracer.Trace("Device", $"GetDeviceDetails: 设备不在线（{openError}），跳过");
+                return null;
+            }
             LockdownClientHandle client = default!;
             try
             {
@@ -261,6 +266,15 @@ public class LibiMobileDeviceService : IDeviceService
 
                 ReportProgress(progress, DeviceDetailsLoadStage.Basic, d);
 
+                // 信任检查快速路径：未通过信任时只带走基础键与信任状态。
+                // 电池 / 存储 / 诊断都等真正进入设备信息页后再完整读取，
+                // 避免“请解锁 / 等待点信任”被后面的详情读取拖住。
+                if (fastTrust && !trust.Trusted)
+                {
+                    App.Log("GetDeviceDetails: fastTrust 未信任，跳过详情读取");
+                    return d;
+                }
+
                 // 电量 / 充电 / 电池健康
                 var bat = ReadDomainDict(client, "com.apple.mobile.battery");
                 App.Log("GetDeviceDetails: 电池域读取完成");
@@ -307,22 +321,31 @@ public class LibiMobileDeviceService : IDeviceService
 
                 ReportProgress(progress, DeviceDetailsLoadStage.Disk, d);
 
-                // 诊断信息（一次 "All" 请求）：AppleSmartBattery 电压/电流（充电功率）、
-                // 设计容量/满充容量（电池寿命兜底）、电池出厂日期（生产日期兜底）、
-                // NAND 类型（TLC/MLC 尽力而为）
-                App.Log("GetDeviceDetails: 进入 ReadDiagnosticsAll");
-                ReadDiagnosticsAll(deviceHandle, d);
-                App.Log("GetDeviceDetails: ReadDiagnosticsAll 完成");
-
-                // 充电次数：电池域未给时再用 GasGauge 诊断补充（ReadDiagnosticsAll 已尽力读取）
-                if (!d.CycleCount.HasValue)
+                if (!fastTrust)
                 {
-                    App.Log("GetDeviceDetails: 进入 ReadCycleCount(GasGauge)");
-                    ReadCycleCount(deviceHandle, d);
-                    App.Log("GetDeviceDetails: ReadCycleCount 完成");
-                }
+                    // 诊断信息（一次 "All" 请求）：AppleSmartBattery 电压/电流（充电功率）、
+                    // 设计容量/满充容量（电池寿命兜底）、电池出厂日期（生产日期兜底）、
+                    // NAND 类型（TLC/MLC 尽力而为）
+                    App.Log("GetDeviceDetails: 进入 ReadDiagnosticsAll");
+                    ReadDiagnosticsAll(deviceHandle, d);
+                    App.Log("GetDeviceDetails: ReadDiagnosticsAll 完成");
 
-                ReportProgress(progress, DeviceDetailsLoadStage.Diagnostics, d);
+                    // 充电次数：电池域未给时再用 GasGauge 诊断补充（ReadDiagnosticsAll 已尽力读取）
+                    if (!d.CycleCount.HasValue)
+                    {
+                        App.Log("GetDeviceDetails: 进入 ReadCycleCount(GasGauge)");
+                        ReadCycleCount(deviceHandle, d);
+                        App.Log("GetDeviceDetails: ReadCycleCount 完成");
+                    }
+
+                    ReportProgress(progress, DeviceDetailsLoadStage.Diagnostics, d);
+                }
+                else
+                {
+                    // 已信任但仍在信任检查快速路径：基础键 + 存储容量足够主体流程使用，
+                    // 诊断数据留给设备信息页的完整读取。
+                    App.Log("GetDeviceDetails: fastTrust 跳过诊断读取");
+                }
 
                 App.Log("GetDeviceDetails: 全部读取完成，返回");
                 DiagTracer.Trace("Device",

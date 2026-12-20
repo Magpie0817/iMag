@@ -1,4 +1,4 @@
-﻿using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.Windows.AppLifecycle;
 using System;
@@ -490,8 +490,8 @@ namespace iMag
         {
             Log($"--- 应用启动 OnLaunched 进入（+{_startupWatch.ElapsedMilliseconds} ms）---");
 
-            // imag:// 协议：先取激活参数。已经有实例在跑时把这次激活交给它，
-            // 否则点一次链接就会多开一个窗口，用户看到的是两份界面。
+            // 单实例：任何启动方式（普通启动 / imag:// 协议）都先找/注册主实例；
+            // 已有实例在跑时把这次激活交给它并退出，避免多开窗口 / 多个托盘图标。
             var activation = TryGetActivationArguments();
             _pendingProtocolCode = ExtractProtocolCode(activation);
             if (!PrepareInstance(activation))
@@ -556,45 +556,147 @@ namespace iMag
             }
         }
 
+        private const string InstanceMutexName = @"Local\iMarth.iMag-iOS.SingleInstance";
+        private const string ActivationSignalName = @"Local\iMarth.iMag-iOS.Activate";
+        private static Mutex? _instanceMutex;
+        private static EventWaitHandle? _activationSignal;
+
         /// <summary>
-        /// 单实例：只有协议激活需要把请求转交给已在运行的实例。
-        /// 普通启动仍然允许开第二个窗口（保持原行为，不做全局单实例改造）。
+        /// 单实例：普通启动 / 协议链接 / 再次双击图标都只保留一个主实例。
+        /// 新进程把激活交给主实例后退出，由主实例前置窗口。
         /// </summary>
         private static bool PrepareInstance(AppActivationArguments? activation)
         {
-            bool isProtocol = false;
-            try { isProtocol = activation?.Kind == ExtendedActivationKind.Protocol; }
-            catch { }
-
             try
             {
                 var primary = AppInstance.FindOrRegisterForKey("iMag-primary");
                 if (primary.IsCurrent)
                 {
+                    // AppInstance 已保证同一包只启动一个主实例；互斥量再兜一层，
+                    // 防止不同版本/不同启动入口同时留在后台。
+                    if (!AcquireSingleInstanceMutex())
+                    {
+                        Log("单实例互斥量已被占用，退出本次启动");
+                        SignalPrimaryForeground();
+                        return false;
+                    }
                     primary.Activated += OnPrimaryActivated;
+                    StartActivationListener();
                     return true;
                 }
 
-                if (isProtocol && activation != null)
+                Log("检测到已运行的 iMag，转交激活并退出本次启动");
+                if (activation != null)
                 {
                     using var done = new ManualResetEventSlim(false);
                     _ = primary.RedirectActivationToAsync(activation).AsTask()
                         .ContinueWith(_ => done.Set(), TaskScheduler.Default);
                     done.Wait(TimeSpan.FromSeconds(4));
+                }
+                // 重定向是主路径；事件信号作为兜底，保证已有窗口一定被带到前台。
+                SignalPrimaryForeground();
+                return false;
+            }
+            catch (Exception ex)
+            {
+                Log("AppInstance 单实例处理失败: " + ex.Message);
+                if (AcquireSingleInstanceMutex())
+                {
+                    Log("单实例改用互斥量兜底，继续启动");
+                    StartActivationListener();
+                    return true;
+                }
+                SignalPrimaryForeground();
+                Log("iMag 已在运行（互斥量占用），退出本次启动");
+                return false;
+            }
+        }
+
+        /// <summary>互斥量兜底，兼容 AppInstance 不可用 / 未打包运行的情况。</summary>
+        private static bool AcquireSingleInstanceMutex()
+        {
+            try
+            {
+                if (_instanceMutex != null) return true;
+                var mutex = new Mutex(true, InstanceMutexName, out bool createdNew);
+                if (!createdNew)
+                {
+                    mutex.Dispose();
                     return false;
                 }
+                _instanceMutex = mutex;
                 return true;
             }
             catch (Exception ex)
             {
-                Log("单实例处理失败（按多实例继续）: " + ex.Message);
+                Log("单实例互斥量不可用（忽略）: " + ex.Message);
                 return true;
             }
+        }
+
+        /// <summary>主实例挂一个命名事件监听；后续启动的进程可以据此要求前置窗口。</summary>
+        private static void StartActivationListener()
+        {
+            if (_activationSignal != null) return;
+            try
+            {
+                var signal = new EventWaitHandle(false, EventResetMode.AutoReset, ActivationSignalName);
+                _activationSignal = signal;
+                _ = Task.Run(() =>
+                {
+                    try
+                    {
+                        while (signal.WaitOne()) RequestMainWindowForeground();
+                    }
+                    catch (Exception ex) { Log("单实例前置监听异常: " + ex.Message); }
+                });
+            }
+            catch (Exception ex)
+            {
+                Log("单实例前置事件创建失败（忽略）: " + ex.Message);
+            }
+        }
+
+        /// <summary>非主实例退出前通知主实例把自己带到前台。</summary>
+        private static void SignalPrimaryForeground()
+        {
+            try
+            {
+                using var signal = EventWaitHandle.OpenExisting(ActivationSignalName);
+                signal.Set();
+            }
+            catch (Exception ex) { Log("通知已有实例前置失败（忽略）: " + ex.Message); }
+        }
+
+        /// <summary>把已经在运行的主窗口带到前台（可能从托盘/最小化状态恢复）。</summary>
+        private static void RequestMainWindowForeground()
+        {
+            try
+            {
+                var window = MainWindow;
+                if (window == null) return;   // 主实例还在启动，OnLaunched 随后会显示窗口
+                if (window.DispatcherQueue.HasThreadAccess)
+                    BringMainWindowToFront();
+                else
+                    window.DispatcherQueue.TryEnqueue(() => BringMainWindowToFront());
+            }
+            catch (Exception ex) { Log("前置主窗口失败（忽略）: " + ex.Message); }
+        }
+
+        private static void BringMainWindowToFront()
+        {
+            try
+            {
+                if (MainWindow is MainWindow mw) mw.ShowFromTray();
+                else MainWindow?.Activate();
+            }
+            catch (Exception ex) { Log("前置主窗口失败（忽略）: " + ex.Message); }
         }
 
         /// <summary>主实例收到被重定向过来的激活（回调不保证在 UI 线程）。</summary>
         private static void OnPrimaryActivated(object? sender, AppActivationArguments args)
         {
+            RequestMainWindowForeground();
             string? code = ExtractProtocolCode(args);
             if (code != null) DispatchProtocolCode(code);
         }

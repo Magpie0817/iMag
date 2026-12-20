@@ -350,7 +350,26 @@ public sealed partial class AccountPage : Page
             TextAlignment = TextAlignment.Center,
             HorizontalAlignment = HorizontalAlignment.Center
         };
-        // 机型下面三行：iOS 版本 / 序列号 / 连接次数（每行一条信息，窄卡片里也不会挤成一坨）
+        // 机型下面：小托盘显示容量，其余仍是 iOS 版本 / 序列号 / 连接次数
+        var capacity = new Border
+        {
+            Background = ThemeBrush("CardBackgroundFillColorSecondaryBrush", ColorHelper.FromArgb(255, 48, 48, 48)),
+            BorderBrush = ThemeBrush("CardStrokeColorDefaultBrush", ColorHelper.FromArgb(255, 80, 80, 80)),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(8, 1, 8, 2),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Child = new TextBlock
+            {
+                // 容量文案按 16GB / 128GB / 1TB 的紧凑格式显示
+                Text = string.IsNullOrWhiteSpace(d.Capacity) ? "—" : d.Capacity!.Replace(" ", ""),
+                FontSize = 11,
+                Foreground = ThemeBrush("TextFillColorSecondaryBrush", Colors.Gray),
+                TextAlignment = TextAlignment.Center
+            }
+        };
+        ToolTipService.SetToolTip(capacity, "存储容量");
+
         var ios = new TextBlock
         {
             Text = "iOS " + (d.IosVersion ?? "未知"),
@@ -382,6 +401,7 @@ public sealed partial class AccountPage : Page
         var stack = new StackPanel { Spacing = 2, Margin = new Thickness(0, 0, 0, 2) };
         stack.Children.Add(imageHost);
         stack.Children.Add(name);
+        stack.Children.Add(capacity);
         stack.Children.Add(ios);
         stack.Children.Add(sn);
         stack.Children.Add(cnt);
@@ -509,6 +529,7 @@ public sealed partial class AccountPage : Page
         }
 
         AddRow("机型", d.ModelName);
+        AddRow("存储容量", d.Capacity);
         AddRow("产品类型", d.ProductType);
         AddRow("iOS 版本", d.IosVersion);
         AddRow("序列号", d.Serial);

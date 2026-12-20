@@ -272,13 +272,8 @@ public sealed partial class FlashPage : Page
             return board;
         }
 
-        var remote = await DeviceInfoLookup.LookupAsync(rec.Serial, rec.Ecid);
-        if (!string.IsNullOrWhiteSpace(remote?.ProductType))
-        {
-            DiagTracer.Trace("Flash", "恢复模式服务器识别: " + remote!.ProductType);
-            return remote.ProductType;
-        }
-
+        // 隐私边界：恢复 / DFU 模式不把序列号 / ECID 上传给服务器补全机型，
+        // 识别不出来就交给下面的手动选择。
         DiagTracer.Trace("Flash", "恢复模式无法识别机型，需手动选择");
         return null;
     }

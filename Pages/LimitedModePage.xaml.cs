@@ -32,7 +32,7 @@ public sealed partial class LimitedModePage : Page
         {
             LimitedModeKind.Recovery => "恢复模式",
             LimitedModeKind.Dfu => "DFU 模式",
-            LimitedModeKind.PwnedDfu => "pwnedDFU 模式",
+            LimitedModeKind.PwnedDfu => "Pwned DFU模式",
             _ => "精简模式"
         };
         bool isDfu = _info.Kind is LimitedModeKind.Dfu or LimitedModeKind.PwnedDfu;
@@ -44,7 +44,7 @@ public sealed partial class LimitedModePage : Page
         ModeBadge.Visibility = showBadge ? Visibility.Visible : Visibility.Collapsed;
         ModeTitle.Text = isDfu
             ? (_info.Kind == LimitedModeKind.PwnedDfu
-                ? L.T("LimitedMode.PwnedDfuTitle", "pwned DFU模式", "pwned DFU mode")
+                ? L.T("LimitedMode.PwnedDfuTitle", "Pwned DFU模式", "Pwned DFU mode")
                 : L.T("LimitedMode.DfuTitle", "DFU模式", "DFU Mode"))
             : (string.IsNullOrWhiteSpace(_info.ModeText) ? badge : _info.ModeText);
         ModeHint.Text = isDfu ? DfuExitGuide.Build(_info.ProductType) : _info.ModeHint;
@@ -67,10 +67,22 @@ public sealed partial class LimitedModePage : Page
 
         // 各模式显示不同的信息组合与顺序：
         // 恢复：设备型号 / 产品类型 / 序列号 / ECID / iBoot 版本；
-        // DFU：设备型号 / 产品类型 / ECID；
+        // DFU：设备型号 / 产品类型 / ECID；pwned DFU 再加一行 Pwned（与型号同风格，方法名小写）；
         // 未信任：设备型号 / iOS 版本 / ECID / UDID。
         if (isDfu)
-            ShowInfoRows(ModelRow, ProductTypeRow, EcidRow);
+        {
+            if (_info.Kind == LimitedModeKind.PwnedDfu)
+            {
+                PwnedValueText.Text = string.IsNullOrWhiteSpace(_info.Pwned)
+                    ? "—"
+                    : _info.Pwned.Trim().ToLowerInvariant();
+                ShowInfoRows(ModelRow, ProductTypeRow, EcidRow, PwnedRow);
+            }
+            else
+            {
+                ShowInfoRows(ModelRow, ProductTypeRow, EcidRow);
+            }
+        }
         else if (isRecovery)
             ShowInfoRows(ModelRow, ProductTypeRow, IdentRow, EcidRow, IBootRow);
         else
@@ -145,12 +157,12 @@ public sealed partial class LimitedModePage : Page
         catch { }
     }
 
-    /// <summary>服务器补到 iBoot 版本后由 MainWindow 调用刷新显示。</summary>
+    /// <summary>本机读到 iBoot 版本后由 MainWindow 调用刷新显示。</summary>
     public void UpdateIBootVersion(string? version)
     {
         try
         {
-            if (!string.IsNullOrWhiteSpace(version)) IBootText.Text = version;
+            IBootText.Text = string.IsNullOrWhiteSpace(version) ? "—" : version;
         }
         catch { }
     }

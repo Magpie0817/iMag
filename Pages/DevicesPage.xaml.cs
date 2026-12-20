@@ -26,6 +26,7 @@ namespace iMag.Pages
         private readonly ObservableCollection<InfoField> _rightFields = new();
         private readonly DispatcherQueueTimer _timer;
         private readonly DispatcherQueueTimer _detailsTimeoutTimer;
+        private readonly DispatcherQueueTimer _connectingTimeoutTimer;
         private static readonly TimeSpan DetailsLoadTimeout = TimeSpan.FromMinutes(1);
 
         private string? _currentUdid;
@@ -40,6 +41,8 @@ namespace iMag.Pages
         private int _listRefreshSeq;                     // 丢弃过期的设备列表结果
         private bool _connectionGuideLoaded;
         private bool _showingConnectionGuide;
+        private bool _trustViewActive;                   // 当前显示的是内嵌的“未信任 / 等解锁”视图
+        private bool _connectingSuppressed;
         private DetailLoadState _detailState = DetailLoadState.None;
         private DeviceDetailsLoadStage _detailsStage = DeviceDetailsLoadStage.Initial;
         private int _detailsLoadSeq;
@@ -76,6 +79,15 @@ namespace iMag.Pages
             _detailsTimeoutTimer.Interval = DetailsLoadTimeout;
             _detailsTimeoutTimer.IsRepeating = false;
             _detailsTimeoutTimer.Tick += (_, _) => OnDetailsTimeout();
+
+            _connectingTimeoutTimer = this.DispatcherQueue.CreateTimer();
+            _connectingTimeoutTimer.Interval = TimeSpan.FromSeconds(20);
+            _connectingTimeoutTimer.IsRepeating = false;
+            _connectingTimeoutTimer.Tick += (_, _) =>
+            {
+                _connectingSuppressed = true;
+                HideConnectingNow("等待设备信息超时");
+            };
 
             DeviceCombo.ItemsSource = _devices;
             // 订阅全局设备切换：边栏 / 其他页面改选设备后，设备信息页同步高亮并刷新
@@ -123,6 +135,10 @@ namespace iMag.Pages
         private static bool DeviceReadAllowed()
             => AppSettings.Instance.PrivacyAccepted && !PolicyConsent.Blocking;
 
+        /// <summary>解锁与信任都通过后，主窗口才放行设备详情；设备页自己的轮询也遵守这个门。</summary>
+        private static bool NormalDeviceReady()
+            => App.MainWindow is iMag.MainWindow mw && mw.IsNormalDeviceReady;
+
         private bool EnsureConnectionGuide()
         {
             if (_connectionGuideLoaded) return true;
@@ -141,7 +157,10 @@ namespace iMag.Pages
 
         private void ShowConnectionGuideView()
         {
+            if (_trustViewActive) return;
             if (!EnsureConnectionGuide()) return;
+            _connectingSuppressed = false;
+            HideConnectingNow("连接引导");
             _showingConnectionGuide = true;
             DeviceInfoScroll.Visibility = Visibility.Collapsed;
             ConnectionGuideHost.Visibility = Visibility.Visible;
@@ -153,13 +172,114 @@ namespace iMag.Pages
 
         private void ShowDeviceInfoView()
         {
+            if (_trustViewActive) return;
+            if (!NormalDeviceReady()) return;
             _showingConnectionGuide = false;
+            _connectingSuppressed = false;
+            HideConnectingNow("显示设备信息");
             ConnectionGuideHost.Visibility = Visibility.Collapsed;
             DeviceInfoScroll.Visibility = Visibility.Visible;
         }
 
+        /// <summary>
+        /// 在设备信息页内显示「设备未信任 / 等待解锁」视图（取代旧的整窗 DeviceTrustPage）。
+        /// 左侧边栏、标题栏和账户入口保持原样；MainWindow 轮询到信任状态变化时继续调这里刷新。
+        /// </summary>
+        public void ShowTrustView(TrustResult? trust, string? deviceLabel)
+        {
+            try
+            {
+                _trustViewActive = true;
+                _connectingSuppressed = true;
+                HideConnectingNow("信任页");
+                _showingConnectionGuide = false;
+                ConnectionGuideHost.Visibility = Visibility.Collapsed;
+                DeviceInfoScroll.Visibility = Visibility.Collapsed;
+
+                // 让已经开始的列表/详情读取结果作废，避免异步回来把信任页顶掉。
+                _listRefreshSeq++;
+                _detailsLoadSeq++;
+                _detailsTimeoutTimer.Stop();
+                _fmiCts?.Cancel();
+                _basebandCts?.Cancel();
+
+                TrustHost.Visibility = Visibility.Visible;
+                if (TrustHost.Content is not DeviceTrustPage)
+                {
+                    TrustHost.Navigate(typeof(DeviceTrustPage), App.MainWindow as iMag.MainWindow);
+                }
+                if (TrustHost.Content is DeviceTrustPage trustPage)
+                {
+                    trustPage.Update(trust, deviceLabel);
+                }
+            }
+            catch (Exception ex)
+            {
+                App.Log("显示设备信任视图失败（忽略）: " + ex.Message);
+            }
+        }
+
+        /// <summary>刷新内嵌信任视图；尚未显示时自动显示。</summary>
+        public void UpdateTrustView(TrustResult? trust, string? deviceLabel)
+        {
+            if (!_trustViewActive)
+            {
+                ShowTrustView(trust, deviceLabel);
+                return;
+            }
+            try
+            {
+                if (TrustHost.Content is DeviceTrustPage trustPage)
+                    trustPage.Update(trust, deviceLabel);
+            }
+            catch (Exception ex)
+            {
+                App.Log("刷新设备信任视图失败（忽略）: " + ex.Message);
+            }
+        }
+
+        /// <summary>隐藏内嵌信任视图（不代表已经加载了设备信息；由调用方决定接着显示什么）。</summary>
+        public void HideTrustView()
+        {
+            if (!_trustViewActive) return;
+            _trustViewActive = false;
+            try { TrustHost.Visibility = Visibility.Collapsed; } catch { }
+            _connectingSuppressed = false;
+            // 下一轮正常刷新时不要被信任页期间的“空集合”基准拦住。
+            _lastPresenceKey = "";
+            _listRefreshSeq++;
+            _detailsLoadSeq++;
+        }
+
+        /// <summary>
+        /// 主窗口发现正常模式设备接入时调用：只在“设备信息”的空状态上显示连接提示。
+        /// 已经是设备信息视图、或已超时过就不重复盖住用户。
+        /// </summary>
+        public bool ShowConnectingIfGuide()
+        {
+            if (!_showingConnectionGuide || _connectingSuppressed) return false;
+            if (ConnectingHost.Visibility == Visibility.Visible) return false;
+            ConnectingHost.Visibility = Visibility.Visible;
+            ConnectingRing.IsActive = true;
+            _connectingTimeoutTimer.Stop();
+            _connectingTimeoutTimer.Start();
+            App.Log("正常模式连接提示层显示：设备信息页");
+            return true;
+        }
+
+        public void HideConnectingNow(string reason)
+        {
+            bool visible = ConnectingHost.Visibility == Visibility.Visible;
+            _connectingTimeoutTimer.Stop();
+            if (!visible) return;
+            ConnectingRing.IsActive = false;
+            ConnectingHost.Visibility = Visibility.Collapsed;
+            App.Log("正常模式连接提示层隐藏：" + reason);
+        }
+
         private void ApplyNoDeviceUi()
         {
+            HideTrustView();
             _currentUdid = null;
             _presenceMisses = 0;
             ClearDetails();
@@ -194,6 +314,8 @@ namespace iMag.Pages
         /// <summary>主窗口发现设备后，立刻让设备页重新枚举；不依赖 3 秒后台轮询。</summary>
         public void RefreshNow()
         {
+            if (_trustViewActive) return;
+            if (!NormalDeviceReady()) return;
             if (!DeviceReadAllowed()) return;
             _ = RefreshListAsync();
         }
@@ -209,6 +331,22 @@ namespace iMag.Pages
             // 若回来时页面正显示“无设备”空状态，但系统已经有选中设备，立刻重读一次。
             if (_showingConnectionGuide && !string.IsNullOrEmpty(App.SelectedDeviceUdid))
                 _ = RefreshListAsync();
+
+            // 信任页是本页的内嵌状态；用户从其它页返回时按主窗口最新信任状态恢复/收起，
+            // 避免 NavigationCacheMode=Required 留下上一台设备的旧信任页。
+            if (App.MainWindow is iMag.MainWindow owner && owner.IsNormalTrustPending)
+            {
+                ShowTrustView(owner.CurrentTrustResult, owner.CurrentTrustDeviceLabel);
+            }
+            else if (_trustViewActive)
+            {
+                HideTrustView();
+                if (!string.IsNullOrEmpty(App.SelectedDeviceUdid))
+                    ShowDeviceInfoView();
+                else
+                    ShowConnectionGuideView();
+                _ = RefreshListAsync();
+            }
             base.OnNavigatedTo(e);
         }
 
@@ -217,6 +355,8 @@ namespace iMag.Pages
             _isActive = false;
             _timer.Stop();
             _timerRunning = false;
+            _connectingSuppressed = false;
+            HideConnectingNow("离开设备信息页");
             _fmiCts?.Cancel();
             _basebandCts?.Cancel();
             BusyRing.IsActive = false;
@@ -231,6 +371,7 @@ namespace iMag.Pages
         private async Task PollPresenceAsync()
         {
             if (!_isActive || !DeviceReadAllowed()) return;
+            if (_trustViewActive) return;
             try
             {
                 var entries = await Task.Run(() => DeviceEnumerator.ListAll());
@@ -253,6 +394,8 @@ namespace iMag.Pages
 
         private async Task RefreshListAsync()
         {
+            if (_trustViewActive) return;
+            if (!NormalDeviceReady()) return;
             if (!DeviceReadAllowed()) return;
             int seq = ++_listRefreshSeq;
             try
@@ -261,6 +404,7 @@ namespace iMag.Pages
                 this.DispatcherQueue.TryEnqueue(() =>
                 {
                     if (seq != _listRefreshSeq) return;   // 已有更新的列表结果，丢弃本轮
+                    if (!NormalDeviceReady()) return;
                     var prevUdid = _currentUdid;
                     bool currentGone = !string.IsNullOrEmpty(prevUdid) &&
                                        !devices.Any(d => d.Udid == prevUdid);
@@ -355,6 +499,8 @@ namespace iMag.Pages
 
         private async void DeviceCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
+            if (_trustViewActive) return;
+            if (!NormalDeviceReady()) return;
             if (_suppressDeviceCombo) return;   // 集合重建期间由 RefreshListAsync 统一处理
             if (DeviceCombo.SelectedItem is DeviceInfo d && !string.IsNullOrEmpty(d.Udid))
             {
@@ -383,6 +529,8 @@ namespace iMag.Pages
         /// <summary>全局选中设备变化（来自边栏选择器）：同步本页下拉高亮与详情。</summary>
         private void OnGlobalDeviceChanged()
         {
+            if (_trustViewActive) return;
+            if (!NormalDeviceReady()) return;
             var udid = App.SelectedDeviceUdid;
             if (udid == _currentUdid) return;   // 本页自己触发的变更，无需重复处理
 
@@ -442,6 +590,7 @@ namespace iMag.Pages
 
         private async Task LoadDetailsAsync(string udid, DeviceInfo? known = null, bool showLoading = true)
         {
+            if (!NormalDeviceReady()) return;
             DeviceInfo? info = known ?? _devices.FirstOrDefault(item =>
                 string.Equals(item.Udid, udid, StringComparison.OrdinalIgnoreCase));
             bool preserveComplete = !showLoading
@@ -607,6 +756,10 @@ namespace iMag.Pages
             // Wi-Fi 链路只读：显示提示条并收起设备操作按钮
             UpdateWirelessUi(d.Connection == DeviceConnectionKind.Network);
 
+            // 无基带机型（iPod touch / Wi-Fi 版 iPad）直接收起检查基带按钮；
+            // 有基带但还没读到 BasebandVersion 时也先收起，等详情返回后再显示。
+            BasebandBtn.Visibility = SupportsBasebandCheck(d) ? Visibility.Visible : Visibility.Collapsed;
+
             // 左侧真机模型图：按 ProductType 在线加载；加载失败回退到图标
             LoadPhoneImage(d.ProductType);
 
@@ -705,6 +858,19 @@ namespace iMag.Pages
             DetailsBtn.IsEnabled = enabled;
             VerifyBtn.IsEnabled = enabled;
             BasebandBtn.IsEnabled = enabled;
+        }
+
+        /// <summary>
+        /// iPod touch 与 Wi-Fi 版 iPad 没有蜂窝基带，不显示「检查基带」入口；
+        /// 其余设备只在确实读到 BasebandVersion 时才显示，避免对无基带机型弹空结果。
+        /// </summary>
+        private static bool SupportsBasebandCheck(DeviceDetails? d)
+        {
+            if (d == null) return false;
+            if (!string.IsNullOrWhiteSpace(d.ProductType) &&
+                d.ProductType.StartsWith("iPod", StringComparison.OrdinalIgnoreCase))
+                return false;
+            return !string.IsNullOrWhiteSpace(d.BasebandVersion);
         }
 
         /// <summary>重建两列信息网格（含开发者模式控制项），并定位 FMI / 基带行。</summary>
@@ -1411,6 +1577,7 @@ namespace iMag.Pages
                         "No device detected. Connect a device and trust this PC first."));
                 return;
             }
+            if (!SupportsBasebandCheck(_currentDetails)) return;
 
             // 取所需字段的快照，避免异步期间设备切换导致对象被改动
             var d = _currentDetails;

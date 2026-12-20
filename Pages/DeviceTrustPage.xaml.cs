@@ -8,7 +8,8 @@ using iMag.Services;
 namespace iMag.Pages;
 
 /// <summary>
-/// 「设备已连接但还不能通信」的独立页面（未解锁 / 等待点信任 / 被拒绝）。
+/// 「设备已连接但还不能通信」的信任/解锁视图（未解锁 / 等待点信任 / 被拒绝）。
+/// 现在内嵌在设备信息页的 TrustHost 中（保留左侧边栏），不再作为整窗 GateFrame 页面显示。
 ///
 /// 三种状态在界面上只表现成同一套骨架的不同文案，避免用户在一堆排查步骤里找不到重点：
 ///   · 标题说清结论（请解锁设备 / 等待点信任 / 被拒绝）
@@ -24,6 +25,9 @@ public sealed partial class DeviceTrustPage : Page
     private DeviceTrustState? _shownState;
     private string? _shownDevice;
 
+
+    /// <summary>Frame 缓存 / 重新挂载时导航参数可能已经丢失，兜底取主窗口。</summary>
+    private MainWindow? OwnerWindow => _owner ?? (App.MainWindow as MainWindow);
     public DeviceTrustPage()
     {
         this.InitializeComponent();
@@ -49,11 +53,24 @@ public sealed partial class DeviceTrustPage : Page
     {
         _trust = trust;
 
-        var state = trust?.State ?? DeviceTrustState.WaitingForUser;
+        if (trust == null)
+        {
+            // 结果尚未出来：显示和“正在连接设备”一致的加载态，不要露出信任操作按钮。
+            PendingHost.Visibility = Visibility.Visible;
+            PendingRing.IsActive = true;
+            TrustContentScroll.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        PendingHost.Visibility = Visibility.Collapsed;
+        PendingRing.IsActive = false;
+        TrustContentScroll.Visibility = Visibility.Visible;
+
+        var state = trust.State;
         ThemeIcon(state);
 
-        TitleText.Text = trust?.Title ?? "请解锁设备";
-        HintText.Text = trust?.Hint ?? "解锁设备后再试一次。";
+        TitleText.Text = trust.Title;
+        HintText.Text = trust.Hint;
 
         if (!string.IsNullOrWhiteSpace(deviceLabel))
         {
@@ -67,12 +84,12 @@ public sealed partial class DeviceTrustPage : Page
         if (_shownState != state)
         {
             _shownState = state;
-            BuildSteps(trust?.Steps);
+            BuildSteps(trust.Steps);
         }
 
         // 额外提醒：配对记录存不下来 / 电脑被设备拒绝过
         var warn = "";
-        if (trust is { PairRecordWritable: false })
+        if (!trust.PairRecordWritable)
             warn = "配对记录无法保存，请以管理员身份运行一次 iMag。";
         WarnText.Text = warn;
         WarnText.Visibility = string.IsNullOrEmpty(warn) ? Visibility.Collapsed : Visibility.Visible;
@@ -88,13 +105,6 @@ public sealed partial class DeviceTrustPage : Page
             _ => "自动检测设备状态。",
         };
 
-        bool dev = false;
-        try { dev = AppSettings.Instance.DeveloperMode; } catch { }
-        DetailText.Text = trust == null
-            ? ""
-            : "判定依据：" + trust.State + " | " + trust.Detail;
-        DetailText.Visibility = dev && !string.IsNullOrWhiteSpace(DetailText.Text)
-            ? Visibility.Visible : Visibility.Collapsed;
     }
 
     /// <summary>按状态换图标：锁 = 待解锁，勾 = 信任，警告 = 被拒绝。</summary>
@@ -158,7 +168,7 @@ public sealed partial class DeviceTrustPage : Page
 
     private void Retry_Click(object sender, RoutedEventArgs e)
     {
-        if (_owner != null) _ = _owner.RetryDetection();
+        if (OwnerWindow is { } owner) _ = owner.RetryDetection();
     }
 
     /// <summary>「查看解决方法」：把当前状态的分步操作再展开成一段可复制的文字。</summary>
@@ -177,8 +187,8 @@ public sealed partial class DeviceTrustPage : Page
         var body = sb.ToString().TrimEnd();
 
         if (state == DeviceTrustState.DeviceLocked)
-            body += "\n\n说明：iOS 16 起，设备息屏时首次连接会要求先解锁一次（已信任的设备也一样）。"
-                  + "解锁并保持亮屏几秒即可，之后不用再解锁。";
+            body += "\n\n说明：设备开机后还没解锁时，iOS 会限制配对和部分服务；"
+                  + "先解锁一次设备屏幕即可，之后即使再次锁屏，再连接电脑也会正常显示设备信息。";
 
         if (_trust is { PairRecordWritable: false })
             body += "\n\n另：本机配对记录文件没有写权限（多见于之前用管理员权限运行过其它工具）。"
@@ -218,6 +228,6 @@ public sealed partial class DeviceTrustPage : Page
         }
         catch { return; }
 
-        if (_owner != null) _owner.MarkTrustMissing();
+        if (OwnerWindow is { } owner) owner.MarkTrustMissing();
     }
 }

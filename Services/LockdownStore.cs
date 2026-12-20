@@ -1,6 +1,8 @@
 using System;
 using System.IO;
 using System.Text.RegularExpressions;
+using iMobileDevice;
+using iMobileDevice.Usbmuxd;
 
 namespace iMag.Services;
 
@@ -12,7 +14,8 @@ namespace iMag.Services;
 /// 其它工具（iTunes / Apple 设备 / 提权运行过的旧版 iMag）建的，普通权限进程
 /// 往往只能写 <c>.plist.tmp</c> 而无法替换原文件 —— 结果是「手机上已经点了信任，
 /// 电脑这边却存不下记录」，下次连接又回到「未信任」。
-/// 这里只做只读判断，把这种状态如实告诉用户（以管理员身份运行一次即可修复）。
+/// 这里还负责在设备“还原位置与隐私”后清理失效的旧配对记录，否则 iOS 会一直返回
+/// InvalidHostId，重新连接也不会再弹“要信任此电脑吗”。
 /// </summary>
 public static class LockdownStore
 {
@@ -29,7 +32,7 @@ public static class LockdownStore
 
     /// <summary>
     /// 本机 SystemBUID —— iOS 用它在设备侧记住「这台电脑」。
-    /// 设备的 <c>UntrustedHostBUID</c> 与之相同，就说明用户在这台设备上点过「不信任」。
+    /// 仅用于诊断/兼容读取；当前信任判定不再凭它直接认定 HostRejected。
     /// 读不到返回 null（没装 Apple 驱动 / 从未配对过）。
     /// </summary>
     public static string? HostBuid
@@ -87,6 +90,49 @@ public static class LockdownStore
         {
             App.Log("读取配对记录 HostID 失败（忽略）: " + ex.Message);
             return null;
+        }
+    }
+
+    /// <summary>
+    /// 删除本机为某台设备保存的配对记录（设备已经撤销信任时清理陈旧记录）。
+    /// 优先走 libusbmuxd，失败再直接删文件；没有记录也视为成功。
+    /// </summary>
+    public static bool DeleteRecord(string? udid, out string detail)
+    {
+        detail = "";
+        if (string.IsNullOrWhiteSpace(udid))
+        {
+            detail = "empty udid";
+            return false;
+        }
+
+        var path = RecordPath(udid);
+        try
+        {
+            int rc = -1;
+            try
+            {
+                rc = LibiMobileDevice.Instance.Usbmuxd.usbmuxd_delete_pair_record(udid);
+            }
+            catch (Exception ex)
+            {
+                detail = "usbmuxd=" + ex.GetType().Name + "; ";
+            }
+
+            if (!File.Exists(path))
+            {
+                detail += rc == 0 ? "deleted" : "no record";
+                return true;
+            }
+
+            File.Delete(path);
+            detail += "file deleted";
+            return true;
+        }
+        catch (Exception ex)
+        {
+            detail += ex.GetType().Name + ": " + ex.Message;
+            return false;
         }
     }
 

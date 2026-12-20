@@ -19,7 +19,10 @@ public enum DeviceTrustState
     /// <summary>设备上已弹出（或应该弹出）「信任此电脑」，等待用户点按。</summary>
     WaitingForUser,
 
-    /// <summary>设备锁屏且设了密码：iOS 在锁屏时不会处理配对，必须先解锁。</summary>
+    /// <summary>
+    /// 开机后尚未首次解锁：iOS 此时会限制配对和部分服务，必须先解锁一次。
+    /// 首次解锁后即使屏幕再次锁定，也不应再拦（用户明确要求）。
+    /// </summary>
     DeviceLocked,
 
     /// <summary>
@@ -54,7 +57,7 @@ public sealed class TrustResult
     {
         DeviceTrustState.Trusted => "设备已信任",
         DeviceTrustState.WaitingForUser => "等待在设备上点\"信任\"",
-        DeviceTrustState.DeviceLocked => "请解锁设备",
+        DeviceTrustState.DeviceLocked => "请解锁设备屏幕",
         DeviceTrustState.HostRejected => "请先解锁设备，再重新检测",
         _ => "无法读取设备的信任状态",
     };
@@ -63,7 +66,7 @@ public sealed class TrustResult
     public string Hint => State switch
     {
         DeviceTrustState.WaitingForUser => "在设备上点\"信任\"。",
-        DeviceTrustState.DeviceLocked => "解锁设备后会自动继续。",
+        DeviceTrustState.DeviceLocked => "开机后先解锁一次设备屏幕；解锁后会自动继续。",
         DeviceTrustState.HostRejected => "这台电脑已被该设备标记为不信任，需在设备上还原位置与隐私。",
         DeviceTrustState.Trusted => "设备已就绪。",
         _ => "重新插拔数据线后再试。",
@@ -74,8 +77,8 @@ public sealed class TrustResult
     {
         DeviceTrustState.DeviceLocked => new[]
         {
-            "解锁 iPhone。",
-            "重新插拔数据线（无线连接可跳过）。",
+            "解锁 iPhone 屏幕（开机后的首次解锁）。",
+            "解锁后会自动继续；之后即使再次锁屏也不影响连接。",
             "若未自动继续，点\"重新检测\"。",
         },
         DeviceTrustState.WaitingForUser => new[]
@@ -104,15 +107,18 @@ public sealed class TrustResult
 }
 
 /// <summary>
-/// 设备信任（配对）状态的唯一判定入口。
+/// 设备信任 / 解锁状态的唯一判定入口。
+///
+/// 显示优先级（用户确认）：
+///   1. 开机后尚未首次解锁 → <see cref="DeviceTrustState.DeviceLocked"/>（最高）
+///   2. 未信任 → <see cref="DeviceTrustState.WaitingForUser"/>
+///   3. 已解锁且已信任 → <see cref="DeviceTrustState.Trusted"/>，此时才加载详情
 ///
 /// 判定顺序：
 ///   1. 不握手连接 + <c>lockdownd_start_session</c> —— **静默**，绝不弹窗；
-///      成功即「已配对」，这是最可靠的判据（不需要读序列号）。
-///   2. 失败时读 <c>UntrustedHostBUID</c>：如果等于本机 SystemBUID，
-///      说明用户在这台设备上点过「不信任」，iOS 会一直拒绝 —— 属于不可自动恢复的状态。
-///   3. 允许配对时再走 <c>lockdownd_client_new_with_handshake</c>，
-///      它的返回码能区分「等用户点信任」「设备锁屏」「用户拒绝」。
+///      成功即已配对，再检查是否已首次解锁（syslog_relay）。
+///   2. 会话因 <c>PasswordProtected</c> 失败 → 直接报「请解锁设备屏幕」，不继续配对。
+///   3. 其余失败一律视为未信任；允许配对时清理失效的本机配对记录并重试握手。
 /// </summary>
 public static class DeviceTrust
 {
@@ -154,7 +160,8 @@ public static class DeviceTrust
         string sessionError = "skipped";
         string? untrustedBuid = null;
         LockdownClientHandle? probe = null;
-        LockdownError sessionCode = LockdownError.Success;
+        bool writable = LockdownStore.IsRecordWritable(udid);
+        bool hasRecord = !string.IsNullOrWhiteSpace(LockdownStore.PairRecordHostId(udid));
 
         if (!needsHandshake)
         {
@@ -176,10 +183,42 @@ public static class DeviceTrust
                 if (start == LockdownError.Success)
                 {
                     client = probe;      // 复用这个已建立会话的连接，交给调用方读取详情
-                    return new TrustResult { State = DeviceTrustState.Trusted, Detail = "session ok" };
+                    // 已配对不等于已经可用：开机后首次解锁前，会话仍可能建立，
+                    // 但部分服务（例如 syslog_relay）会返回 PasswordProtected。
+                    // 首次解锁一次后，即使再锁屏，服务也保持可用；这里只拦“首次解锁前”。
+                    if (NeedsFirstUnlock(probe, out var lockProbeDetail))
+                    {
+                        return new TrustResult
+                        {
+                            State = DeviceTrustState.DeviceLocked,
+                            Detail = "session ok, " + lockProbeDetail,
+                            PairRecordWritable = writable,
+                            HasPairRecord = true,
+                        };
+                    }
+                    return new TrustResult
+                    {
+                        State = DeviceTrustState.Trusted,
+                        Detail = "session ok",
+                        PairRecordWritable = writable,
+                        HasPairRecord = true,
+                    };
                 }
-                sessionCode = start;
                 sessionError = $"{start}({errCode})";
+
+                // 解锁层级最高：会话被密码保护挡住时，即使还没配对也先让用户解锁。
+                // 解锁后再继续判断信任，不在这里弹配对框。
+                if (start == LockdownError.PasswordProtected)
+                {
+                    client = probe;
+                    return new TrustResult
+                    {
+                        State = DeviceTrustState.DeviceLocked,
+                        Detail = "session=" + sessionError,
+                        PairRecordWritable = writable,
+                        HasPairRecord = hasRecord,
+                    };
+                }
             }
             else
             {
@@ -190,26 +229,16 @@ public static class DeviceTrust
             untrustedBuid = ReadString(probe, "UntrustedHostBUID");
         }
 
-        bool writable = LockdownStore.IsRecordWritable(udid);
-        bool rejected = IsRejected(untrustedBuid);
-        bool hasRecord = !string.IsNullOrWhiteSpace(LockdownStore.PairRecordHostId(udid));
-
-        // ── 2) 被设备明确拒绝 / 本轮不允许配对：不握手会话直接交给调用方读基础键 ──
-        if (rejected || !allowPair)
+        // ── 2) 没有建立配对会话：显示“未信任 / 等待点击信任” ──
+        // 不再用 UntrustedHostBUID 判 HostRejected：设备刚开机、还原位置与隐私后，
+        // 本机可能还留着旧记录，但 UnknownHost / InvalidHostId 并不意味着用户刚点了“不信任”。
+        // 显示优先级是“未解锁 > 未信任 > 加载详情”，这里只负责未信任这一层。
+        if (!allowPair)
         {
             client = probe ?? OpenBasic(device);
-
-            // 会话被 iOS 以「密码保护」拒绝 = 设备锁屏。iOS 16 之后这条不仅影响配对，
-            // 也影响**已配对设备**的会话建立（息屏时首次连接会被要求先解锁一次）。
-            // 优先报「请解锁设备」：这是用户此刻唯一能做的动作；解锁后再连一次，
-            // 若真的被拒绝过（UntrustedHostBUID 等于本机）才落到 HostRejected。
-            var earlyState = sessionCode == LockdownError.PasswordProtected ? DeviceTrustState.DeviceLocked
-                           : rejected ? DeviceTrustState.HostRejected
-                           : DeviceTrustState.WaitingForUser;
-
             return new TrustResult
             {
-                State = earlyState,
+                State = DeviceTrustState.WaitingForUser,
                 Detail = $"session={sessionError}, buid={untrustedBuid ?? "空"}, record={(hasRecord ? "有" : "无")}",
                 PairRecordWritable = writable,
                 HasPairRecord = hasRecord,
@@ -221,9 +250,36 @@ public static class DeviceTrust
         probe?.Dispose();
 
         var pair = ld.lockdownd_client_new_with_handshake(device, out LockdownClientHandle hs, "iMag");
+        if (pair == LockdownError.InvalidHostId && hasRecord && !needsHandshake)
+        {
+            // “还原位置与隐私”之后设备已经不再信任这台电脑，但本机还留着旧记录；
+            // 不删掉的话 iOS 会一直返回 InvalidHostId，不会再弹“要信任此电脑吗”。
+            // 已在上面优先处理了锁屏；这里只在允许配对时清理，并重试一次握手。
+            hs?.Dispose();
+            if (LockdownStore.DeleteRecord(udid, out var deleteDetail))
+            {
+                hasRecord = false;
+                DiagTracer.Trace("Device", "清理失效配对记录成功: " + deleteDetail);
+                pair = ld.lockdownd_client_new_with_handshake(device, out hs, "iMag");
+            }
+            else
+            {
+                DiagTracer.Trace("Device", "清理失效配对记录失败: " + deleteDetail);
+            }
+        }
         if (pair == LockdownError.Success && hs != null)
         {
             client = hs;
+            if (NeedsFirstUnlock(hs, out var pairedLockDetail))
+            {
+                return new TrustResult
+                {
+                    State = DeviceTrustState.DeviceLocked,
+                    Detail = "paired, " + pairedLockDetail,
+                    PairRecordWritable = writable,
+                    HasPairRecord = true,
+                };
+            }
             return new TrustResult
             {
                 State = DeviceTrustState.Trusted,
@@ -263,10 +319,41 @@ public static class DeviceTrust
         return default!;
     }
 
+    /// <summary>
+    /// 已建立会话后判断“开机后是否尚未首次解锁”：启动一次 syslog_relay 服务（不连接、立刻释放）。
+    /// iOS 在首次解锁前会返回 PasswordProtected；首次解锁后即使再次锁屏也能正常启动，
+    /// 因此不能把它当成“当前屏幕锁定”。其它服务错误不当作锁屏，避免误拦设备。
+    /// </summary>
+    private static bool NeedsFirstUnlock(LockdownClientHandle client, out string detail)
+    {
+        detail = "";
+        try
+        {
+            var ld = LibiMobileDevice.Instance.Lockdown;
+            var start = ld.lockdownd_start_service(client, "com.apple.syslog_relay",
+                out LockdownServiceDescriptorHandle service);
+            LockdownServiceDescriptorHandle? descriptor = service;
+            descriptor?.Dispose();
+            if (start == LockdownError.PasswordProtected)
+            {
+                detail = "syslog_relay=PasswordProtected";
+                return true;
+            }
+            if (start != LockdownError.Success)
+                detail = "syslog_relay=" + start;
+            return false;
+        }
+        catch (Exception ex)
+        {
+            detail = "lockprobe=" + ex.GetType().Name;
+            return false;
+        }
+    }
+
     private static DeviceTrustState Map(LockdownError error) => error switch
     {
         LockdownError.PasswordProtected => DeviceTrustState.DeviceLocked,
-        LockdownError.UserDeniedPairing => DeviceTrustState.HostRejected,
+        LockdownError.UserDeniedPairing => DeviceTrustState.WaitingForUser,
         LockdownError.PairingDialogResponsePending => DeviceTrustState.WaitingForUser,
         LockdownError.InvalidHostId => DeviceTrustState.WaitingForUser,
         LockdownError.PairingFailed => DeviceTrustState.WaitingForUser,
@@ -275,14 +362,6 @@ public static class DeviceTrust
         LockdownError.SessionInactive => DeviceTrustState.WaitingForUser,
         _ => DeviceTrustState.Unknown,
     };
-
-    private static bool IsRejected(string? untrustedBuid)
-    {
-        if (string.IsNullOrWhiteSpace(untrustedBuid)) return false;
-        var mine = LockdownStore.HostBuid;
-        if (string.IsNullOrWhiteSpace(mine)) return false;
-        return string.Equals(untrustedBuid.Trim(), mine.Trim(), StringComparison.OrdinalIgnoreCase);
-    }
 
     private static string? ReadString(LockdownClientHandle client, string key)
     {

@@ -142,6 +142,32 @@ public static class DeviceEnumerator
         return handle;
     }
 
+    /// <summary>
+    /// 非抛异常版本的 <see cref="Open"/>：设备在拔线瞬间返回 NoDevice 时只返回 false。
+    /// 供后台刷新（例如 SHSH 工具在设备拔掉时仍在读取详情）使用，避免预期的断开变成未处理异常。
+    /// </summary>
+    public static bool TryOpen(string udid, out iDeviceHandle handle, out iDeviceError error)
+    {
+        NativeGate.EnsureLoaded();
+        var api = LibiMobileDevice.Instance.iDevice;
+        const int both = (int)iDeviceOptions.LookupUsbmux | (int)iDeviceOptions.LookupNetwork;
+
+        error = api.idevice_new_with_options(out handle, udid, both);
+        if (error == iDeviceError.Success) return true;
+
+        // 老版本原生库不认识网络选项时仍走旧路径；但这里不用 ThrowOnError：
+        // 设备刚拔掉返回 NoDevice 是正常竞态，交给调用方按“设备不在线”处理。
+        var fallback = api.idevice_new(out handle, udid);
+        if (fallback == iDeviceError.Success)
+        {
+            error = iDeviceError.Success;
+            return true;
+        }
+
+        if (error != iDeviceError.NoDevice) error = fallback;
+        return false;
+    }
+
     // ------------------------------------------------------------------
 
     private static void ReadMuxList(IntPtr raw, int count, List<DeviceEntry> usb, List<DeviceEntry> net)

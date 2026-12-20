@@ -66,6 +66,15 @@
                                    IsTextSelectionEnabled="True" TextWrapping="Wrap"/>
                     </Grid>
 
+                    <Grid x:Name="PwnedRow" ColumnSpacing="18" Visibility="Collapsed">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="90"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="Pwned" Foreground="Gray"/>
+                        <TextBlock Grid.Column="1" x:Name="PwnedValueText" TextWrapping="Wrap"/>
+                    </Grid>
+
                     <Grid x:Name="IBootRow" ColumnSpacing="18" Visibility="Collapsed">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="90"/>

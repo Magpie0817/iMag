@@ -242,6 +242,7 @@
                 </Ellipse.RenderTransform>
             </Ellipse>
         </Grid>
+
         </Grid>
 
         <!-- ===== 首次启动流程（隐私同意 → 新手引导 → 独立登录/注册 → 完成页） =====

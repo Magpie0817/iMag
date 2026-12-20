@@ -211,7 +211,26 @@ public sealed partial class UserProfilePage : Page
             TextTrimming = TextTrimming.CharacterEllipsis,
             HorizontalAlignment = HorizontalAlignment.Center
         });
-        // 机型下面三行：iOS 版本 / 序列号 / 连接次数（与「我的账户」页一致）
+        // 机型下面：小托盘显示容量，其余仍是 iOS 版本 / 序列号 / 连接次数
+        var capacity = new Border
+        {
+            Background = ThemeBrush("CardBackgroundFillColorSecondaryBrush", ColorHelper.FromArgb(255, 48, 48, 48)),
+            BorderBrush = ThemeBrush("CardStrokeColorDefaultBrush", ColorHelper.FromArgb(255, 80, 80, 80)),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(8, 1, 8, 2),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Child = new TextBlock
+            {
+                Text = string.IsNullOrWhiteSpace(d.Capacity) ? "—" : d.Capacity!.Replace(" ", ""),
+                FontSize = 11,
+                Foreground = ThemeBrush("TextFillColorSecondaryBrush", Colors.Gray),
+                TextAlignment = TextAlignment.Center
+            }
+        };
+        ToolTipService.SetToolTip(capacity, "存储容量");
+        stack.Children.Add(capacity);
+
         stack.Children.Add(new TextBlock
         {
             Text = "iOS " + (d.IosVersion ?? "未知"),
@@ -519,6 +538,7 @@ public sealed partial class UserProfilePage : Page
         }
 
         AddRow("机型", d.ModelName);
+        AddRow("存储容量", d.Capacity);
         AddRow("产品类型", d.ProductType);
         AddRow("iOS 版本", d.IosVersion);
         // 32 位机型的序列号可反查保修 / 激活状态，好友详情里也不给

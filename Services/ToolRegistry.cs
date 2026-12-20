@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 
 namespace iMag.Services;
@@ -133,7 +133,7 @@ public static class ToolRegistry
             id: "shsh-request",
             title: "获取 SHSH",
             glyph: "\uE896",                                   // Download
-            description: "为 32 位老设备和 A7~A11 的 64 位设备获取 SHSH：32 位 Cydia 优先并自动补全；64 位只保存爱思原始 SHSH（不修补，只保留含 generator 的记录），A12 及以上不开放；连接设备时直接用当前设备，也可手动输入 ECID",
+            description: "为 32 位老设备和 A7~A11 的 64 位设备获取 SHSH：32 位 Cydia 优先并自动补全；64 位只保存爱思原始 SHSH（不修补，只保留含 generator 的记录），A12 及以上不开放；正常模式、恢复模式、DFU 下连接受支持设备时自动带入 ECID，也可手动输入",
             pageType: typeof(iMag.Pages.ShshRequestToolPage)),
         new ToolDef(
             id: "baseband-switch",

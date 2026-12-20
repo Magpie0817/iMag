@@ -2,7 +2,6 @@ using System;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
-using iMobileDevice;
 
 namespace iMag.Services;
 
@@ -24,9 +23,13 @@ public static class NativeGate
         lock (Gate)
         {
             if (_loaded) return;
-            App.Log("NativeGate: 开始加载原生库 NativeLibraries.Load()");
-            NativeLibraries.Load();
-            App.Log("NativeGate: 原生库加载完成");
+            // 只靠应用目录解析同一个 exe 旁的转发壳（imobiledevice.dll / plist.dll /
+            // usbmuxd.dll），不再调用 NativeLibraries.Load()：后者会把未使用的
+            // ideviceactivation.dll 和 lighthouse 等一并加载，连带着拖进旧版
+            // libxml2 / OpenSSL 依赖。托管层 DllImport 走默认搜索路径，应用目录
+            // 就是第一站；投屏子程序已经用同一做法验证过。
+            try { SetDllDirectory(AppDomain.CurrentDomain.BaseDirectory); } catch { }
+            App.Log("NativeGate: 原生库由应用目录解析（不调用 NativeLibraries.Load）");
 
             // 把「实际加载的是哪个文件」记下来：换成自编译版本后，这是唯一可靠的验证依据
             LogNativeLibraryInfo();
@@ -128,4 +131,7 @@ public static class NativeGate
 
     [DllImport("kernel32", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern uint GetModuleFileName(IntPtr hModule, StringBuilder lpFilename, uint nSize);
+
+    [DllImport("kernel32", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern bool SetDllDirectory(string lpPathName);
 }

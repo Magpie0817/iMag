@@ -99,7 +99,8 @@
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="8">
                         <Button x:Name="DetailsBtn" Click="Details_Click" Content="详细信息" helpers:Loc.Text="Devices.DetailsBtn"/>
                         <Button x:Name="VerifyBtn" Click="Verify_Click" Content="验机" helpers:Loc.Text="Devices.VerifyBtn"/>
-                        <Button x:Name="BasebandBtn" Click="Baseband_Click" Content="检查基带" helpers:Loc.Text="Devices.BasebandBtn"/>
+                        <Button x:Name="BasebandBtn" Click="Baseband_Click" Content="检查基带" helpers:Loc.Text="Devices.BasebandBtn"
+                                Visibility="Collapsed"/>
                     </StackPanel>
                 </StackPanel>
 
@@ -237,5 +238,24 @@
     <Frame x:Name="ConnectionGuideHost" Visibility="Collapsed"
            Background="Transparent"
            HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+
+    <!-- 设备已连接但未信任 / 等待解锁：和“连接设备”空状态一样在设备信息页内展示，
+         保留左侧边栏；旧实现是整窗 DeviceTrustPage 盖住 NavView。 -->
+    <Frame x:Name="TrustHost" Visibility="Collapsed"
+           Background="Transparent"
+           HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+
+    <!-- 正常模式设备接入时的即时提示：只覆盖“设备信息”页内容，左侧边栏和标题栏保持可见。
+         设备信息一读出来就收起，不再用整窗遮罩。 -->
+    <Grid x:Name="ConnectingHost" Visibility="Collapsed"
+          Background="{ThemeResource SolidBackgroundFillColorBaseBrush}">
+        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="18">
+            <ProgressRing x:Name="ConnectingRing" Width="42" Height="42" IsActive="True"/>
+            <TextBlock Text="正在连接设备，请稍后……"
+                       FontSize="20" FontWeight="SemiBold"
+                       Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                       HorizontalAlignment="Center"/>
+        </StackPanel>
+    </Grid>
     </Grid>
 </Page>

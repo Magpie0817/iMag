@@ -17,6 +17,15 @@
 （KERNEL32 / ADVAPI32 / CRYPT32 / WS2_32 / OLE32 / SHELL32 / IPHLPAPI / MSVCRT），
 所以目标机器**不需要**预装 MSYS2、也不需要 VC++ 运行库。
 
+自 1.0.9.21 起，恢复 / DFU 检测、退出恢复模式也直接通过 irecovery.dll（libirecovery）
+在进程内完成，不再启动根目录的 irecovery.exe；根目录的 irecovery.exe / readline.dll
+已从安装包剔除（Tools\ramdisk\ir\ 下的那套是 PwnDFU / ramdisk 专用，保持不动）。
+工程还会过滤掉 NuGet 附带但应用没有调用的 idevice*.exe 及其旧依赖（OpenSSL 1.1、
+libxml2、libusb0、pcre/iconv/lzma 等，见 iMag.csproj 的 DropUnusedBundledFiles）。
+根目录只保留确有调用点的 idevicerestore / idevicesyslog，以及应用自己 P/Invoke 的
+irecovery.dll、libusb 等运行库。以后新增命令行工具调用时，记得同步那份过滤清单，
+否则该工具会被构建阶段排除。
+
 tools/ 子目录（47 个文件 / 约 20 MB，**不会**被打包）：
   22 个 idevice*.exe、syscfg.xml、以及只有这些 exe 才用到的 24 个 DLL
   （libcurl / libssh2 / libnghttp* / libidn2 / libunistring / libintl / iconv /

@@ -25,10 +25,13 @@ public sealed class LimitedDeviceInfo
     public string Model { get; init; } = "—";
     /// <summary>DFU / pwnedDFU 下的机型标识（如 iPhone9,2），恢复模式可能为空。</summary>
     public string ProductType { get; init; } = "";
-    public string IosVersion { get; init; } = "—";
-    /// <summary>恢复模式显示的 iBoot 版本（SRTG）；DFU / 未信任模式不使用。</summary>
-    public string IBootVersion { get; init; } = "—";
+    /// <summary>iOS 版本：初值来自本机记录 / 本地 iBoot 对照表，之后可由服务器反查结果回填。</summary>
+    public string IosVersion { get; set; } = "—";
+    /// <summary>恢复模式显示的 iBoot 版本（SRTG 或本机 build-version 读取结果）；DFU / 未信任模式不使用。</summary>
+    public string IBootVersion { get; set; } = "—";
     public string Ecid { get; init; } = "—";
+    /// <summary>pwned DFU 的 PWND 标记方法名（例如 CHECKM8 / gaster）；未 pwn 时为空。</summary>
+    public string Pwned { get; init; } = "";
 
     /// <summary>第四行标识的标签：未信任时是「UDID」，恢复 / DFU 模式下是「序列号」。</summary>
     public string IdLabel { get; init; } = "UDID";

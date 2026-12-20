@@ -16,9 +16,10 @@ using iMag.Services;
 namespace iMag.Pages;
 
 /// <summary>
-/// 为 32 位设备请求 SHSH。
+/// 为受支持的 32 位设备与 A7~A11 设备请求 SHSH。
 /// 32 位：Cydia 优先 + i4tools 兜底并本地补全；A7~A11 64 位：只保存爱思原始 SHSH，
-/// 不修补，只保留含 generator 的记录。连接任何设备时仍可手动输入其它受支持设备的 ECID。
+/// 不修补，只保留含 generator 的记录。正常模式、恢复模式、DFU 下都会自动识别当前设备；
+/// 不支持的设备沿用正常模式提示，仍可手动输入其它受支持设备的 ECID。
 /// 下载位置必须由用户选择。
 /// </summary>
 public sealed partial class ShshRequestToolPage : Page, IMultiTaskHosted
@@ -100,18 +101,18 @@ public sealed partial class ShshRequestToolPage : Page, IMultiTaskHosted
         if (_busy) return;
         if (resetManualMode) _manualMode = false;
 
+        // 恢复 / DFU / pwnedDFU 精简界面没有普通模式的 UDID：直接使用主窗口当前
+        // 恢复设备信息（ECID / 产品类型由 irecovery 读取），让受支持设备同样自动带入。
+        if (App.MainWindow is MainWindow mw && mw.CurrentRecoveryDevice is { } recovery)
+        {
+            ApplyRecoveryDevice(recovery);
+            return;
+        }
+
         string? udid = App.SelectedDeviceUdid;
         if (string.IsNullOrWhiteSpace(udid))
         {
-            _connectedSupported = false;
-            _connectedModel = null;
-            _connectedEcid = null;
-            _manualMode = true;
-
-            DeviceInfoText.Text = "未连接设备。可以手动输入 ECID，并选择设备类型和型号。";
-            OtherDeviceLink.Visibility = Visibility.Collapsed;
-            ManualPanel.Visibility = Visibility.Visible;
-            UpdateUiState();
+            ShowManualOnly("未连接设备。可以手动输入 ECID，并选择设备类型和型号。");
             return;
         }
 
@@ -131,14 +132,7 @@ public sealed partial class ShshRequestToolPage : Page, IMultiTaskHosted
         string? productTypeRaw = details?.ProductType;
         if (details is null || string.IsNullOrWhiteSpace(productTypeRaw))
         {
-            _connectedSupported = false;
-            _connectedModel = null;
-            _connectedEcid = null;
-            _manualMode = true;
-            DeviceInfoText.Text = "已连接设备，但无法读取型号。可手动输入其它受支持设备的 ECID。";
-            OtherDeviceLink.Visibility = Visibility.Collapsed;
-            ManualPanel.Visibility = Visibility.Visible;
-            UpdateUiState();
+            ShowManualOnly("已连接设备，但无法读取型号。可手动输入其它受支持设备的 ECID。");
             return;
         }
 
@@ -147,50 +141,59 @@ public sealed partial class ShshRequestToolPage : Page, IMultiTaskHosted
         bool is64Bit = !is32Bit && ShshDeviceProfiles.IsSupportedArm64(productType);
         if (!is32Bit && !is64Bit)
         {
-            _connectedSupported = false;
-            _connectedModel = null;
-            _connectedEcid = null;
-            _manualMode = true;
-            string? unsupportedReason = ShshRequestService.UnsupportedModelReason(productType);
-            if (unsupportedReason is not null)
-            {
-                DeviceInfoText.Text = $"{unsupportedReason}。可手动输入其它受支持设备的 ECID。";
-            }
-            else if (!DeviceModelMap.IsLegacy32Bit(productType))
-            {
-                DeviceInfoText.Text =
-                    $"当前设备为 64 位机型（{productType}），不在支持范围；本功能最高支持 A11。" +
-                    "可手动输入其它受支持设备的 ECID。";
-            }
-            else
-            {
-                DeviceInfoText.Text =
-                    $"当前设备型号不在支持范围（{productType}）。仅支持 iPhone2,1~iPhone5,4、" +
-                    "iPad1,1~iPad3,6、iPod3,1~iPod5,1，以及 A7~A11 的 64 位机型；" +
-                    "可手动输入其它受支持设备的 ECID。";
-            }
-            OtherDeviceLink.Visibility = Visibility.Collapsed;
-            ManualPanel.Visibility = Visibility.Visible;
-            UpdateUiState();
+            ShowUnsupportedDevice(productType);
             return;
         }
 
         if (!details.EcidDecimal.HasValue || details.EcidDecimal.Value <= 0)
         {
-            _connectedSupported = false;
-            _connectedModel = null;
-            _connectedEcid = null;
-            _manualMode = true;
-            DeviceInfoText.Text = "已连接设备，但无法读取 ECID。可手动输入其它受支持设备的 ECID。";
-            OtherDeviceLink.Visibility = Visibility.Collapsed;
-            ManualPanel.Visibility = Visibility.Visible;
-            UpdateUiState();
+            ShowManualOnly("已连接设备，但无法读取 ECID。可手动输入其它受支持设备的 ECID。");
             return;
         }
 
+        ApplySupportedDevice(productType, is32Bit ? profile : null, is64Bit,
+            details.EcidDecimal.Value, details.ProductVersion, null);
+    }
+
+    /// <summary>
+    /// 恢复 / DFU 模式：优先用 irecovery 读到的 ECID 与产品类型自动带入；
+    /// 型号无法识别或设备不受支持时，沿用正常模式对应的提示。
+    /// </summary>
+    private void ApplyRecoveryDevice(RecoveryDeviceInfo recovery)
+    {
+        string? productTypeRaw = recovery.ProductType;
+        if (string.IsNullOrWhiteSpace(productTypeRaw))
+        {
+            ShowManualOnly("已连接设备，但无法读取型号。可手动输入其它受支持设备的 ECID。");
+            return;
+        }
+
+        string productType = productTypeRaw.Trim();
+        bool is32Bit = ShshDeviceProfiles.TryGet(productType, out ShshDeviceProfile profile);
+        bool is64Bit = !is32Bit && ShshDeviceProfiles.IsSupportedArm64(productType);
+        if (!is32Bit && !is64Bit)
+        {
+            ShowUnsupportedDevice(productType);
+            return;
+        }
+
+        if (!ShshRequestService.TryParseEcid(recovery.Ecid, out long ecid) || ecid <= 0)
+        {
+            ShowManualOnly("已连接设备，但无法读取 ECID。可手动输入其它受支持设备的 ECID。");
+            return;
+        }
+
+        ApplySupportedDevice(productType, is32Bit ? profile : null, is64Bit,
+            ecid, null,
+            string.IsNullOrWhiteSpace(recovery.ModeText) ? "恢复模式" : recovery.ModeText);
+    }
+
+    private void ApplySupportedDevice(string productType, ShshDeviceProfile? profile, bool is64Bit,
+        long ecid, string? iosVersion, string? modeText)
+    {
         _connectedSupported = true;
-        _connectedModel = is32Bit ? profile.Model : productType;
-        _connectedEcid = details.EcidDecimal.Value;
+        _connectedModel = profile?.Model ?? productType;
+        _connectedEcid = ecid;
 
         if (_manualMode)
         {
@@ -206,18 +209,60 @@ public sealed partial class ShshRequestToolPage : Page, IMultiTaskHosted
             SelectModel(_connectedModel);
         }
 
-        string version = string.IsNullOrWhiteSpace(details.ProductVersion) ? "—" : details.ProductVersion!;
-        string display = is32Bit
+        string display = profile is not null
             ? profile.Display
             : $"{productType}  {DeviceModelMap.Resolve(productType).Name}";
         string modeSuffix = is64Bit
             ? "  |  64 位：仅获取爱思原始 SHSH（不修补，只保留含 generator 的记录）"
             : "";
-        DeviceInfoText.Text =
-            $"已连接：{display}  |  ECID {_connectedEcid.Value} " +
-            $"(0x{_connectedEcid.Value:X})  |  iOS {version}{modeSuffix}";
+
+        if (!string.IsNullOrWhiteSpace(modeText))
+        {
+            DeviceInfoText.Text =
+                $"已连接（{modeText}）：{display}  |  ECID {ecid} (0x{ecid:X}){modeSuffix}";
+        }
+        else
+        {
+            string version = string.IsNullOrWhiteSpace(iosVersion) ? "—" : iosVersion!;
+            DeviceInfoText.Text =
+                $"已连接：{display}  |  ECID {ecid} (0x{ecid:X})  |  iOS {version}{modeSuffix}";
+        }
 
         UpdateUiState();
+    }
+
+    private void ShowManualOnly(string message)
+    {
+        _connectedSupported = false;
+        _connectedModel = null;
+        _connectedEcid = null;
+        _manualMode = true;
+        DeviceInfoText.Text = message;
+        OtherDeviceLink.Visibility = Visibility.Collapsed;
+        ManualPanel.Visibility = Visibility.Visible;
+        UpdateUiState();
+    }
+
+    private void ShowUnsupportedDevice(string productType)
+    {
+        string? unsupportedReason = ShshRequestService.UnsupportedModelReason(productType);
+        if (unsupportedReason is not null)
+        {
+            ShowManualOnly($"{unsupportedReason}。可手动输入其它受支持设备的 ECID。");
+        }
+        else if (!DeviceModelMap.IsLegacy32Bit(productType))
+        {
+            ShowManualOnly(
+                $"当前设备为 64 位机型（{productType}），不在支持范围；本功能最高支持 A11。" +
+                "可手动输入其它受支持设备的 ECID。");
+        }
+        else
+        {
+            ShowManualOnly(
+                $"当前设备型号不在支持范围（{productType}）。仅支持 iPhone2,1~iPhone5,4、" +
+                "iPad1,1~iPad3,6、iPod3,1~iPod5,1，以及 A7~A11 的 64 位机型；" +
+                "可手动输入其它受支持设备的 ECID。");
+        }
     }
 
     private void OtherDevice_Click(object sender, RoutedEventArgs e)
