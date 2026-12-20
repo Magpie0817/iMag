@@ -246,3 +246,68 @@ CREATE TABLE IF NOT EXISTS store_scan_state (
   k VARCHAR(32)  NOT NULL PRIMARY KEY,
   v VARCHAR(200) NOT NULL DEFAULT ''
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- ===== 插件平台（第三方插件 / 开发者上传 / 审核）=====
+ALTER TABLE users ADD COLUMN is_plugin_dev TINYINT NOT NULL DEFAULT 0;
+
+CREATE TABLE IF NOT EXISTS plugins (
+  id             VARCHAR(80)  NOT NULL PRIMARY KEY,
+  name           VARCHAR(100) NOT NULL DEFAULT '',
+  summary        VARCHAR(255) NOT NULL DEFAULT '',
+  description    MEDIUMTEXT   NULL,
+  category       VARCHAR(32)  NOT NULL DEFAULT 'other',
+  author_user_id INT          NOT NULL DEFAULT 0,
+  author_name    VARCHAR(64)  NOT NULL DEFAULT '',
+  homepage       VARCHAR(255) NOT NULL DEFAULT '',
+  downloads      INT          NOT NULL DEFAULT 0,
+  status         TINYINT      NOT NULL DEFAULT 1,
+  status_note    VARCHAR(255) NOT NULL DEFAULT '',
+  created_at     DATETIME     NOT NULL,
+  updated_at     DATETIME     NOT NULL,
+  KEY idx_author (author_user_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS plugin_versions (
+  id              INT AUTO_INCREMENT PRIMARY KEY,
+  plugin_id       VARCHAR(80)  NOT NULL,
+  version         VARCHAR(32)  NOT NULL,
+  name            VARCHAR(100) NOT NULL DEFAULT '',
+  summary         VARCHAR(255) NOT NULL DEFAULT '',
+  description     MEDIUMTEXT   NULL,
+  category        VARCHAR(32)  NOT NULL DEFAULT 'other',
+  min_app_version VARCHAR(32)  NOT NULL DEFAULT '',
+  permissions     VARCHAR(255) NOT NULL DEFAULT '',
+  manifest_json   MEDIUMTEXT   NULL,
+  tool_json       TEXT         NULL,
+  page_entry      VARCHAR(190) NOT NULL DEFAULT '',
+  readme          MEDIUMTEXT   NULL,
+  changelog       TEXT         NULL,
+  file_name       VARCHAR(160) NOT NULL DEFAULT '',
+  file_size       BIGINT       NOT NULL DEFAULT 0,
+  sha256          CHAR(64)     NOT NULL DEFAULT '',
+  sig             VARCHAR(160) NOT NULL DEFAULT '',
+  status          TINYINT      NOT NULL DEFAULT 0,
+  review_note     VARCHAR(500) NOT NULL DEFAULT '',
+  created_at      DATETIME     NOT NULL,
+  reviewed_at     DATETIME     NULL,
+  reviewed_by     VARCHAR(64)  NULL,
+  UNIQUE KEY uk_plugin_version (plugin_id, version),
+  KEY idx_status (status),
+  KEY idx_plugin (plugin_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS plugin_reports (
+  id          INT AUTO_INCREMENT PRIMARY KEY,
+  plugin_id   VARCHAR(80)  NOT NULL,
+  version     VARCHAR(32)  NOT NULL DEFAULT '',
+  user_id     INT          NOT NULL DEFAULT 0,
+  username    VARCHAR(64)  NOT NULL DEFAULT '',
+  reason      VARCHAR(32)  NOT NULL DEFAULT 'other',
+  detail      VARCHAR(600) NOT NULL DEFAULT '',
+  status      TINYINT      NOT NULL DEFAULT 0,
+  created_at  DATETIME     NOT NULL,
+  handled_at  DATETIME     NULL,
+  handled_by  VARCHAR(64)  NULL,
+  KEY idx_plugin (plugin_id),
+  KEY idx_status (status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

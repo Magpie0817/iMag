@@ -167,6 +167,9 @@ namespace iMag
 
         // 边栏底部全局设备选择器
         private readonly ObservableCollection<DeviceInfo> _sidebarDevices = new();
+
+        /// <summary>当前设备快照列表（只读，供插件上下文等读取当前选中设备的基础信息）。</summary>
+        public IReadOnlyList<DeviceInfo> Devices => _sidebarDevices;
         private bool _autoCollapsePane;     // 是否因选择设备而临时展开边栏（选完需收回）
         private bool _suppressSidebarCombo; // 程序化改 ComboBox 选中项时抑制 SelectionChanged
         private bool _suppressSelectionNav; // 程序化改 NavView 选中项时抑制再次导航
@@ -1477,6 +1480,9 @@ namespace iMag
             // iBoot → iOS 静态对照表（dl/iboot_map.json）：启动时拉最新版并缓存到本地，
             // 恢复 / DFU 模式查 iOS 版本优先用这份本地表，离线也能用。
             _ = IbootMapService.RefreshAsync();
+
+            // 第三方插件：已安装的插件到插件平台（api/plugins?action=index）静默检查更新
+            _ = PluginManager.CheckStoreUpdatesAsync();
 
             if (AppSettings.Instance.AutoSyncDeviceConfig)
                 await RemoteConfig.SyncDeviceConfigAsync();
@@ -3613,6 +3619,7 @@ namespace iMag
         {
             try
             {
+                ToolRegistry.RefreshPluginTools();
                 var tool = ToolRegistry.All.FirstOrDefault(t => t.Id == id);
                 if (tool == null) return;
 

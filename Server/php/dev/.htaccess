@@ -1,0 +1,3 @@
+# 插件包上传：放宽 PHP 上传限制（mod_php 下 .htaccess 生效）
+php_value upload_max_filesize 24M
+php_value post_max_size 28M

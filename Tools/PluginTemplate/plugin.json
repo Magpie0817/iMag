@@ -1,0 +1,34 @@
+{
+  "schema": 2,
+  "id": "com.example.hello",
+  "name": "Hello 设备信息",
+  "version": "1.0.0",
+  "author": {
+    "name": "你的名字",
+    "contact": "you@example.com"
+  },
+  "description": "示例插件：显示当前连接的设备信息，并用插件自带的 PowerShell 动作输出一条消息。",
+  "category": "tool",
+  "minAppVersion": "1.0.9.4",
+  "permissions": ["device.read", "exec"],
+  "tool": {
+    "title": "Hello 设备",
+    "glyph": "E8A9",
+    "description": "示例插件：读取设备信息并运行一个小动作",
+    "showInToolbox": true
+  },
+  "page": {
+    "type": "html",
+    "entry": "index.html"
+  },
+  "actions": [
+    {
+      "id": "ping",
+      "label": "执行示例动作",
+      "run": "actions/hello.ps1",
+      "args": [],
+      "elevated": false,
+      "timeoutSec": 30
+    }
+  ]
+}

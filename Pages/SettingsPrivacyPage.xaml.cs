@@ -22,6 +22,7 @@ public sealed partial class SettingsPrivacyPage : Page
         TglAutoUpload.IsOn = s.AutoUploadInspection;
         TglAutoCheck.IsOn = s.AutoCheckUpdate;
         TglHideOnScreenshot.IsOn = s.HideOnScreenshot;
+        TglAllowUnsigned.IsOn = s.AllowUnsignedPlugins;
 
         // 商店版更新由商店统一管理，此开关不再适用
         if (AppEnvironment.IsPackaged)
@@ -88,6 +89,13 @@ public sealed partial class SettingsPrivacyPage : Page
 
     private void TglHideOnScreenshot_Toggled(object sender, RoutedEventArgs e)
         => AppSettings.Instance.HideOnScreenshot = TglHideOnScreenshot.IsOn;
+
+    private void TglAllowUnsigned_Toggled(object sender, RoutedEventArgs e)
+    {
+        AppSettings.Instance.AllowUnsignedPlugins = TglAllowUnsigned.IsOn;
+        // 未签名插件的工具箱入口随开关即时生效（关闭时隐藏，开启时恢复）
+        try { ToolRegistry.RefreshPluginTools(); } catch { }
+    }
 
     private void Tgl_Toggled(object sender, RoutedEventArgs e)
     {

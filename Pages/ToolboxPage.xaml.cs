@@ -47,6 +47,7 @@ public sealed partial class ToolboxPage : Page
         base.OnNavigatedTo(e);
         if (!_subscribed) { App.SelectedDeviceChanged += OnGlobalDeviceChanged; _subscribed = true; }
         _currentUdid = App.SelectedDeviceUdid;
+        ToolRegistry.RefreshPluginTools();   // 插件安装 / 卸载 / 更新后，工具箱列表跟着变
         RefreshFavorites();
         RefreshAll();
 

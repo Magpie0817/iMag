@@ -17,29 +17,66 @@
                 <FontIcon FontFamily="Segoe MDL2 Assets" Glyph="&#xE72B;" FontSize="16"/>
             </Button>
 
-            <StackPanel Spacing="14" MaxWidth="620">
+            <StackPanel Spacing="14" MaxWidth="720">
                 <Grid ColumnSpacing="10">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
-                    <TextBlock Text="插件" FontSize="22" FontWeight="SemiBold"/>
-                    <Button Grid.Column="1" x:Name="RefreshBtn" Content="刷新" Click="Refresh_Click"/>
+                    <TextBlock Text="插件" FontSize="22" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                        <Button x:Name="InstallLocalBtn" Content="安装本地插件…"/>
+                        <Button x:Name="RefreshBtn" Content="刷新" Click="Refresh_Click"/>
+                    </StackPanel>
                 </Grid>
 
-                <TextBlock x:Name="StatusText" TextWrapping="Wrap" FontSize="12" Foreground="Gray"/>
+                <!-- 分段：已安装 / 插件市场 -->
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button x:Name="TabInstalledBtn" Content="已安装" Tag="installed" Click="Tab_Click"/>
+                    <Button x:Name="TabMarketBtn" Content="插件市场" Tag="market" Click="Tab_Click"/>
+                </StackPanel>
 
-                <StackPanel x:Name="PluginList" Spacing="10"/>
-
-                <Border x:Name="EmptyPanel" Visibility="Collapsed" Padding="14" CornerRadius="8"
+                <!-- 平台撤回通知（整插件下架已自动卸载 / 版本下架已禁用） -->
+                <Border x:Name="NoticeBanner" Visibility="Collapsed" Padding="12" CornerRadius="8"
                         Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                         BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
                     <StackPanel Spacing="6">
-                        <TextBlock Text="还没有安装插件" FontSize="14" FontWeight="SemiBold"/>
-                        <TextBlock Text="到工具箱的 PwnDFU 工具里安装驱动时会重新下载。"
-                                   FontSize="12" Foreground="Gray" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="NoticeText" TextWrapping="Wrap" FontSize="12"/>
+                        <Button x:Name="NoticeDismissBtn" Content="知道了" Click="DismissNotices_Click" HorizontalAlignment="Left"/>
                     </StackPanel>
                 </Border>
+
+                <TextBlock x:Name="StatusText" TextWrapping="Wrap" FontSize="12" Foreground="Gray"/>
+
+                <!-- 已安装 -->
+                <StackPanel x:Name="InstalledPanel" Spacing="10">
+                    <StackPanel x:Name="PluginList" Spacing="10"/>
+                    <Border x:Name="EmptyPanel" Visibility="Collapsed" Padding="14" CornerRadius="8"
+                            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                        <StackPanel Spacing="6">
+                            <TextBlock Text="还没有安装插件" FontSize="14" FontWeight="SemiBold"/>
+                            <TextBlock Text="到「插件市场」浏览安装，或点右上角「安装本地插件…」选择插件 zip（需在 设置 → 隐私 开启「允许安装未签名插件」）。"
+                                       FontSize="12" Foreground="Gray" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <!-- 插件市场 -->
+                <StackPanel x:Name="MarketPanel" Spacing="10" Visibility="Collapsed">
+                    <Grid ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBox x:Name="MarketSearchBox" PlaceholderText="搜索插件名称 / 作者 / 简介"/>
+                        <ComboBox x:Name="MarketCategoryBox" Grid.Column="1" MinWidth="118"/>
+                        <Button x:Name="MarketSearchBtn" Grid.Column="2" Content="搜索" Click="MarketSearch_Click"/>
+                    </Grid>
+                    <TextBlock x:Name="MarketStatusText" TextWrapping="Wrap" FontSize="12" Foreground="Gray"/>
+                    <StackPanel x:Name="MarketList" Spacing="10"/>
+                </StackPanel>
             </StackPanel>
         </StackPanel>
     </ScrollViewer>

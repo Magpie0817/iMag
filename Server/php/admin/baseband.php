@@ -333,7 +333,9 @@ $statsJson = json_encode($stats, JSON_UNESCAPED_UNICODE);
       <a href="baseband.php" class="active">基带管理</a>
       <a href="devimages.php">开发者镜像</a>
       <a href="fmi.php">激活锁查询</a>
-      <a href="iboot.php">iBoot 对照</a>
+<a href="iboot.php">iBoot 对照</a>
+      <a href="plugins.php">插件审核</a>
+      <a href="file_update.php">后端更新</a>
       <a href="crashes.php">崩溃日志</a>
       <a href="users.php">账号管理</a>
       <a href="appeals.php">封禁申诉</a>

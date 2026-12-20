@@ -21,8 +21,11 @@ public sealed class ToolDef
     /// <summary>仅开发者可用：未登录 / 令牌失效 / 后台未授权时不出现在工具箱。</summary>
     public bool DeveloperOnly { get; }
 
+    /// <summary>第三方插件注册的工具：插件 id（内置工具为 null）。</summary>
+    public string? PluginId { get; }
+
     public ToolDef(string id, string title, string glyph, string description, Type pageType,
-        bool showInToolbox = true, bool developerOnly = false)
+        bool showInToolbox = true, bool developerOnly = false, string? pluginId = null)
     {
         Id = id;
         Title = title;
@@ -31,15 +34,17 @@ public sealed class ToolDef
         PageType = pageType;
         ShowInToolbox = showInToolbox;
         DeveloperOnly = developerOnly;
+        PluginId = pluginId;
     }
 }
 
 /// <summary>
-/// 工具箱注册表：目前只接入「实时设备日志」，后续工具照此追加即可。
+/// 工具箱注册表：内置工具写死在 <see cref="BuiltIn"/>，第三方插件注册的小工具由
+/// <see cref="RefreshPluginTools"/> 从 PluginManager 合并进来（点开统一进 PluginToolPage）。
 /// </summary>
 public static class ToolRegistry
 {
-    public static IReadOnlyList<ToolDef> All { get; } = new List<ToolDef>
+    private static readonly List<ToolDef> BuiltIn = new()
     {
         new ToolDef(
             id: "syslog",
@@ -145,4 +150,40 @@ public static class ToolRegistry
         // 更多工具在此追加，例如：
         // new ToolDef("reboot", "重启设备", "\uE777", "...", typeof(iMag.Pages.RebootToolPage)),
     };
+
+    private static IReadOnlyList<ToolDef> _all = BuildAll();
+
+    /// <summary>内置工具 + 已安装插件注册的工具。</summary>
+    public static IReadOnlyList<ToolDef> All => _all;
+
+    private static IReadOnlyList<ToolDef> BuildAll()
+    {
+        var list = new List<ToolDef>(BuiltIn);
+        try
+        {
+            foreach (var t in PluginManager.GetPluginTools())
+            {
+                list.Add(new ToolDef(
+                    id: "plugin:" + t.PluginId,
+                    title: string.IsNullOrWhiteSpace(t.Title) ? t.PluginName : t.Title,
+                    glyph: string.IsNullOrWhiteSpace(t.Glyph) ? "\uE8A9" : t.Glyph,
+                    description: t.Description,
+                    pageType: typeof(iMag.Pages.PluginToolPage),
+                    showInToolbox: t.ShowInToolbox,
+                    developerOnly: false,
+                    pluginId: t.PluginId));
+            }
+        }
+        catch (Exception ex)
+        {
+            DiagTracer.Trace("Tool", "加载插件工具失败: " + ex.Message);
+        }
+        return list;
+    }
+
+    /// <summary>插件安装 / 卸载 / 更新后刷新工具列表（工具箱页每次进入时调用一次即可）。</summary>
+    public static void RefreshPluginTools()
+    {
+        try { _all = BuildAll(); } catch { }
+    }
 }

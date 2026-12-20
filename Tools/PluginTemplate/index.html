@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hello 设备信息</title>
+  <!-- 宿主打开插件时会自动注入 imag-plugin.css / window.imag；
+       本地浏览器预览时可以手动引用 sdk/ 下的同名文件。 -->
+  <link rel="stylesheet" href="sdk/imag-plugin.css">
+</head>
+<body>
+  <div class="imag-page is-narrow">
+    <h1 class="imag-title" id="title">Hello 设备信息</h1>
+    <p class="imag-subtitle">这是一个示例插件：下面所有控件都来自 iMag 插件标准套件。</p>
+
+    <div id="banner"></div>
+
+    <div class="imag-card">
+      <div class="imag-section">当前设备</div>
+      <div id="info"></div>
+    </div>
+
+    <div class="imag-card">
+      <div class="imag-section">插件动作（自带 exe / ps1）</div>
+      <div class="imag-actions">
+        <button class="imag-btn is-primary" id="btnPing">运行 hello.ps1</button>
+        <button class="imag-btn" id="btnInfo">用 imag.ui 刷新信息</button>
+      </div>
+      <div id="progress"></div>
+      <pre class="imag-log" id="log">（动作输出会显示在这里）</pre>
+    </div>
+  </div>
+
+  <script src="sdk/imag-plugin.js"></script>
+  <script>
+    // 宿主内运行时 window.imag 已由宿主注入，这里直接使用
+    var logBox = document.getElementById('log');
+    var infoBox = document.getElementById('info');
+
+    function log(text) {
+      logBox.textContent += (logBox.textContent && logBox.textContent !== '（动作输出会显示在这里）' ? '\n' : '') + text;
+      if (logBox.textContent === '（动作输出会显示在这里）') logBox.textContent = text;
+      logBox.scrollTop = logBox.scrollHeight;
+    }
+
+    function renderDevice(device) {
+      infoBox.innerHTML = '';
+      if (!device) {
+        imag.ui.banner(infoBox, '当前没有连接设备（用 USB 连接后会自动刷新）。', 'warn');
+        return;
+      }
+      imag.ui.info(infoBox, {
+        '设备名称': device.name || '—',
+        '机型': device.model || device.productType || '—',
+        '产品类型': device.productType || '—',
+        '系统版本': device.iosVersion || '—',
+        '序列号': device.serial || '—',
+        '连接方式': device.connection || '—',
+        '电量': device.batteryPercent == null ? '—' : device.batteryPercent + '%'
+      });
+    }
+
+    async function refresh() {
+      try {
+        var ctx = await imag.getContext();
+        document.getElementById('title').textContent = ctx.plugin.name;
+        renderDevice(ctx.device);
+      } catch (e) {
+        imag.ui.banner(document.getElementById('banner'), '读取上下文失败：' + e.message, 'err');
+      }
+    }
+
+    document.getElementById('btnPing').addEventListener('click', async function () {
+      var btn = this;
+      btn.disabled = true;
+      logBox.textContent = '';
+      try {
+        var res = await imag.run('ping', { source: 'index.html' });
+        log('退出码: ' + res.code + (res.timedOut ? '（超时）' : ''));
+        if (res.stdout) log(res.stdout.trimEnd());
+        if (res.stderr) log('[stderr] ' + res.stderr.trimEnd());
+        if (res.error) log('[error] ' + res.error);
+        imag.ui.toast(res.code === 0 ? '执行完成' : '执行结束（非 0）');
+      } catch (e) {
+        log('调用失败：' + e.message);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    document.getElementById('btnInfo').addEventListener('click', refresh);
+
+    // 设备插拔 / 切换时宿主会推送（本地浏览器预览时不会触发）
+    imag.onDeviceChange(function (device) {
+      renderDevice(device);
+      imag.ui.toast(device ? '设备已更新' : '设备已断开');
+    });
+
+    refresh();
+
+    // 本地预览（没有宿主桥接）时给个提示
+    if (!(window.chrome && window.chrome.webview)) {
+      imag.ui.banner(document.getElementById('banner'), '当前是本地预览，设备读取和动作执行需要在 iMag 里运行。', 'info');
+    }
+  </script>
+</body>
+</html>

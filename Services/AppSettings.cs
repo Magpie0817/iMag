@@ -73,6 +73,7 @@ public sealed class AppSettings : INotifyPropertyChanged
     private string _apiBaseUrl = "http://154.12.39.49:8090";
     private bool _autoCheckUpdate = true;
     private bool _autoSyncDeviceConfig = true;
+    private bool _allowUnsignedPlugins = false;     // 允许安装/运行未签名插件（设置 → 隐私 开启）
     private string _skipUpdateVersion = "";
     private bool _autoUploadInspection = true;
 
@@ -435,6 +436,16 @@ public sealed class AppSettings : INotifyPropertyChanged
         set { if (_autoCheckUpdate != value) { _autoCheckUpdate = value; Save(nameof(AutoCheckUpdate), value); OnChanged(nameof(AutoCheckUpdate)); } }
     }
 
+    /// <summary>
+    /// 允许安装 / 运行未签名（或签名校验未通过）的插件。默认关闭，只允许通过平台签名校验的插件；
+    /// 本地 zip 调试插件也需要在 设置 → 隐私 打开本开关。
+    /// </summary>
+    public bool AllowUnsignedPlugins
+    {
+        get => _allowUnsignedPlugins;
+        set { if (_allowUnsignedPlugins != value) { _allowUnsignedPlugins = value; Save(nameof(AllowUnsignedPlugins), value); OnChanged(nameof(AllowUnsignedPlugins)); } }
+    }
+
     /// <summary>启动时自动联网拉取最新设备配置并合并到内置映射（默认开）。</summary>
     public bool AutoSyncDeviceConfig
     {
@@ -670,6 +681,7 @@ public sealed class AppSettings : INotifyPropertyChanged
             // 远程服务
             if (_container.Values.TryGetValue(nameof(ApiBaseUrl), out var a0) && a0 is string sa0) _apiBaseUrl = sa0;
             if (_container.Values.TryGetValue(nameof(AutoCheckUpdate), out var a1) && a1 is bool ba1) _autoCheckUpdate = ba1;
+            if (_container.Values.TryGetValue(nameof(AllowUnsignedPlugins), out var a1b) && a1b is bool ba1b) _allowUnsignedPlugins = ba1b;
             if (_container.Values.TryGetValue(nameof(AutoSyncDeviceConfig), out var a2) && a2 is bool ba2) _autoSyncDeviceConfig = ba2;
             if (_container.Values.TryGetValue(nameof(SkipUpdateVersion), out var a3) && a3 is string sa3) _skipUpdateVersion = sa3;
             if (_container.Values.TryGetValue(nameof(AutoUploadInspection), out var a4) && a4 is bool ba4) _autoUploadInspection = ba4;

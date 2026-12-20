@@ -69,7 +69,16 @@ public static class MultiTaskManager
         if (frame == null || frame.Content != null) return;
         try
         {
-            frame.Navigate(session.Tool.PageType, session.Udid);
+            // 第三方插件工具页需要知道是哪个插件：传 PluginToolNavigation；内置工具保持传 UDID 字符串
+            object? navParam = session.Tool.PluginId != null
+                ? new PluginToolNavigation
+                {
+                    PluginId = session.Tool.PluginId,
+                    ToolId = session.Tool.Id,
+                    Udid = session.Udid,
+                }
+                : session.Udid;
+            frame.Navigate(session.Tool.PageType, navParam);
             // 统一按接口置位：以前是逐个 is 判断，新加的工具页漏掉就会在返回时
             // 于自己的 Frame 里再压一层工具箱页（标题写着多任务、内容是工具箱）。
             if (frame.Content is IMultiTaskHosted hosted) hosted.IsMultiTaskHosted = true;

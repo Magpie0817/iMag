@@ -53,6 +53,13 @@
 
                 <Border Height="1" Background="{ThemeResource CardStrokeColorDefaultBrush}" Margin="0,8"/>
 
+                <TextBlock Text="插件" FontWeight="SemiBold" FontSize="14"/>
+                <ToggleSwitch x:Name="TglAllowUnsigned" Header="允许安装未签名插件" Toggled="TglAllowUnsigned_Toggled"/>
+                <TextBlock TextWrapping="Wrap" Foreground="Gray" FontSize="12"
+                           Text="默认只安装通过平台签名校验的插件：插件平台在审核通过时会对每个版本签名，客户端校验签名与包体（sha256）后才安装，防止插件包被篡改或夹带文件。开启本开关后可安装本地 zip、未签名或签名校验未通过的插件，存在安全风险，请只安装你信任的来源。"/>
+
+                <Border Height="1" Background="{ThemeResource CardStrokeColorDefaultBrush}" Margin="0,8"/>
+
                 <Button x:Name="BtnPolicy" Content="查看完整隐私政策" helpers:Loc.Text="SettingsPrivacy.BtnPolicy" Click="BtnPolicy_Click"/>
                 <TextBlock TextWrapping="Wrap" Foreground="Gray" FontSize="12"
                            Text="隐私政策同时内置于应用中，可离线阅读。" helpers:Loc.Text="SettingsPrivacy.Text.9117710b"/>
