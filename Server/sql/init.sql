@@ -78,6 +78,7 @@ CREATE TABLE IF NOT EXISTS user_devices (
   serial       VARCHAR(64)  NULL,
   ios_version  VARCHAR(32)  NULL,
   product_type VARCHAR(32)  NULL,
+  capacity     VARCHAR(16)  NULL,
   first_seen   DATETIME     DEFAULT CURRENT_TIMESTAMP,
   last_seen    DATETIME     DEFAULT CURRENT_TIMESTAMP,
   UNIQUE KEY uniq_user_udid (user_id, udid),

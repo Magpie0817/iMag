@@ -1,10 +1,13 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using System.Net.Http;
 using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Windows.Storage;
 
 namespace iMag.Services;
 
@@ -36,15 +39,17 @@ public sealed class IbootGuess
 }
 
 /// <summary>
-/// iBoot → iOS 版本 对照表（服务端 api/iboot.php）。
+/// iBoot → iOS 版本 对照表。
 ///
-/// 两个方向：
-///   · 上报：正常模式每次连上设备，把「机型 / iOS / Build / iBoot」记到服务器。
-///     单台机器的数据没意义，但所有用户汇总起来就能覆盖各机型各版本；
-///   · 反查：恢复 / DFU 模式读不到 iOS 版本，只有 SRTG（iBoot），按它查出
-///     唯一的 iOS 版本，或一段版本区间。
+/// 三块数据：
+///   · 静态对照表：服务器 dl/iboot_map.json（theapplewiki《IBoot (Bootloader)》整理，
+///     正经/测试版都有）。客户端启动时拉一份缓存在本地（LocalFolder\iboot_map.json），
+///     恢复 / DFU 模式反查优先用它，离线也能用；
+///   · 上报：正常模式每次连上设备，把「机型 / iOS / Build / iBoot」记到服务器（api/iboot.php）；
+///     单台机器的数据没意义，但所有用户汇总起来能补静态表没覆盖到的情况；
+///   · 反查兜底：静态表没命中时，再问服务器 api/iboot.php（指定机型的上报 → 全机型上报）。
 ///
-/// 上报是尽力而为：未配置服务器、离线、接口报错都静默跳过，绝不影响连接主流程。
+/// 上报 / 下载都是尽力而为：未配置服务器、离线、接口报错都静默跳过，绝不影响连接主流程。
 /// </summary>
 public static class IbootMapService
 {
@@ -53,6 +58,16 @@ public static class IbootMapService
 
     private static readonly Dictionary<string, DateTime> Reported = new(StringComparer.OrdinalIgnoreCase);
     private static readonly object Gate = new();
+
+    /// <summary>本地缓存文件名（LocalFolder 下）。</summary>
+    private const string TableFileName = "iboot_map.json";
+
+    /// <summary>静态对照表：正式版 iBoot → iOS 版本列表；_tablePre：只有 beta 的 iBoot → 原始版本文案。</summary>
+    private static Dictionary<string, string[]> _table = new(StringComparer.OrdinalIgnoreCase);
+    private static Dictionary<string, string[]> _tablePre = new(StringComparer.OrdinalIgnoreCase);
+    private static bool _tableLoaded;
+    private static DateTime _lastRefreshUtc = DateTime.MinValue;
+    private static readonly object TableGate = new();
 
     /// <summary>把 iBoot 版本归一成 "iBoot-1.2.3" 的形式；认不出返回空串。</summary>
     public static string NormalizeIboot(string? raw)
@@ -71,6 +86,195 @@ public static class IbootMapService
         }
         var v = sb.ToString().TrimEnd('.');
         return v.Length < 2 ? "" : "iBoot-" + v;
+    }
+
+    // ---------------------------------------------------------------- 静态对照表（本地）
+
+    private static string TableCachePath
+    {
+        get
+        {
+            try { return Path.Combine(ApplicationData.Current.LocalFolder.Path, TableFileName); }
+            catch { return ""; }
+        }
+    }
+
+    /// <summary>
+    /// 读本地缓存的静态对照表。只在启动 / 首次反查时调用，纯本地文件操作，不联网。
+    /// 缓存不存在或损坏时静默跳过（表保持为空）。
+    /// </summary>
+    public static void LoadCache()
+    {
+        lock (TableGate)
+        {
+            if (_tableLoaded) return;
+            _tableLoaded = true;
+            try
+            {
+                var path = TableCachePath;
+                if (path.Length == 0 || !File.Exists(path)) return;
+                ParseTable(File.ReadAllText(path, Encoding.UTF8), out var map, out var pre);
+                if (map.Count > 0 || pre.Count > 0)
+                {
+                    _table = map;
+                    _tablePre = pre;
+                    DiagTracer.Trace("Iboot", $"本地对照表已载入：{map.Count} 个正式版 / {pre.Count} 个测试版");
+                }
+            }
+            catch (Exception ex)
+            {
+                DiagTracer.Trace("Iboot", "读取本地对照表失败（忽略）: " + ex.Message);
+            }
+        }
+    }
+
+    /// <summary>
+    /// 启动时调用（联网刷新）：从服务器下载最新的 dl/iboot_map.json 并写入本地缓存。
+    /// 失败静默（继续用旧缓存，下次启动再试）。
+    /// </summary>
+    public static async Task RefreshAsync()
+    {
+        try
+        {
+            LoadCache();
+            if (!OnlineGate.Allowed) return;
+            if (DateTime.UtcNow - _lastRefreshUtc < TimeSpan.FromMinutes(10)) return;
+            _lastRefreshUtc = DateTime.UtcNow;
+
+            var baseUrl = (AppSettings.Instance.ApiBaseUrl ?? "").Trim().TrimEnd('/');
+            if (baseUrl.Length == 0) return;
+
+            using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+            ClientInfo.Apply(client);
+            var json = await client.GetStringAsync(baseUrl + "/dl/iboot_map.json").ConfigureAwait(false);
+            ParseTable(json, out var map, out var pre);
+            if (map.Count == 0) return;
+
+            lock (TableGate)
+            {
+                _table = map;
+                _tablePre = pre;
+                _tableLoaded = true;
+            }
+            try
+            {
+                var path = TableCachePath;
+                if (path.Length > 0)
+                {
+                    var dir = Path.GetDirectoryName(path);
+                    if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+                    await File.WriteAllTextAsync(path, json, Encoding.UTF8).ConfigureAwait(false);
+                }
+            }
+            catch (Exception ex)
+            {
+                DiagTracer.Trace("Iboot", "保存本地对照表失败（忽略）: " + ex.Message);
+            }
+            DiagTracer.Trace("Iboot", $"对照表已更新：{map.Count} 个正式版 / {pre.Count} 个测试版");
+        }
+        catch (Exception ex)
+        {
+            DiagTracer.Trace("Iboot", "对照表下载失败（忽略）: " + ex.Message);
+        }
+    }
+
+    private static void ParseTable(string json, out Dictionary<string, string[]> map,
+                                   out Dictionary<string, string[]> pre)
+    {
+        map = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
+        pre = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
+        using var doc = JsonDocument.Parse(json);
+        var root = doc.RootElement;
+        if (root.ValueKind != JsonValueKind.Object) return;
+        ReadSection(root, "map", map);
+        ReadSection(root, "pre", pre);
+    }
+
+    private static void ReadSection(JsonElement root, string name, Dictionary<string, string[]> dest)
+    {
+        if (!root.TryGetProperty(name, out var sec) || sec.ValueKind != JsonValueKind.Object) return;
+        foreach (var prop in sec.EnumerateObject())
+        {
+            if (prop.Value.ValueKind != JsonValueKind.Array) continue;
+            var list = new List<string>();
+            foreach (var e in prop.Value.EnumerateArray())
+            {
+                if (e.ValueKind == JsonValueKind.String && e.GetString() is { Length: > 0 } s && !list.Contains(s))
+                    list.Add(s);
+            }
+            if (list.Count > 0) dest[prop.Name] = list.ToArray();
+        }
+    }
+
+    /// <summary>
+    /// 用本地静态对照表按 iBoot 反查 iOS 版本：命中一个给确切版本，命中多个给区间（如 15.6-15.8.8），
+    /// 只有测试版的 iBoot 给原始 beta 文案。没命中返回 null（调用方可继续查服务器上报接口）。
+    /// </summary>
+    public static IbootGuess? LookupLocal(string? iboot)
+    {
+        var normalized = NormalizeIboot(iboot);
+        if (normalized.Length == 0) return null;
+
+        LoadCache();
+        string[]? versions;
+        lock (TableGate)
+        {
+            if (!_table.TryGetValue(normalized, out versions) &&
+                !_tablePre.TryGetValue(normalized, out versions))
+                return null;
+        }
+        if (versions == null || versions.Length == 0) return null;
+
+        var sorted = versions.OrderBy(v => v, Comparer<string>.Create(CompareIos)).ToList();
+        var guess = new IbootGuess
+        {
+            Found = true,
+            Exact = sorted.Count == 1 ? sorted[0] : null,
+            Min = sorted[0],
+            Max = sorted[sorted.Count - 1],
+            Count = sorted.Count
+        };
+        DiagTracer.Trace("Iboot", $"本地对照表 {normalized} → {guess.Display ?? "无结果"}（{sorted.Count} 个版本）");
+        return guess;
+    }
+
+    /// <summary>iOS 版本号比较：先比点分数字前缀（17.0 beta 2 按 17.0 比），再按字符串兜底。</summary>
+    private static int CompareIos(string a, string b)
+    {
+        var na = ParseVersionPrefix(a);
+        var nb = ParseVersionPrefix(b);
+        int n = Math.Max(na.Length, nb.Length);
+        for (int i = 0; i < n; i++)
+        {
+            int x = i < na.Length ? na[i] : 0;
+            int y = i < nb.Length ? nb[i] : 0;
+            if (x != y) return x.CompareTo(y);
+        }
+        return string.Compare(a, b, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static int[] ParseVersionPrefix(string s)
+    {
+        var list = new List<int>();
+        var sb = new StringBuilder();
+        foreach (char c in (s ?? "").Trim())
+        {
+            if (char.IsDigit(c))
+            {
+                sb.Append(c);
+            }
+            else if (c == '.' && sb.Length > 0)
+            {
+                if (int.TryParse(sb.ToString(), out var v)) list.Add(v);
+                sb.Clear();
+            }
+            else
+            {
+                break;
+            }
+        }
+        if (sb.Length > 0 && int.TryParse(sb.ToString(), out var last)) list.Add(last);
+        return list.ToArray();
     }
 
     /// <summary>

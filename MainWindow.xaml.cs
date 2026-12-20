@@ -1474,6 +1474,10 @@ namespace iMag
             // 插件（imagxhci）：首次铺内置包；已安装则静默检查服务器最新版并自动更新
             _ = PluginManager.AutoProvisionAsync();
 
+            // iBoot → iOS 静态对照表（dl/iboot_map.json）：启动时拉最新版并缓存到本地，
+            // 恢复 / DFU 模式查 iOS 版本优先用这份本地表，离线也能用。
+            _ = IbootMapService.RefreshAsync();
+
             if (AppSettings.Instance.AutoSyncDeviceConfig)
                 await RemoteConfig.SyncDeviceConfigAsync();
 
@@ -2538,8 +2542,11 @@ namespace iMag
             // ── 本地优先，拿不到再上网 ──
             // 机型：PRODUCT → 本地板型表（CPID+BDID）；都认不出才算"本地拿不到"。
             // iOS 版本：本地缓存（要求本次 SRTG 与上次记录一致，证明没刷过机）。
+            // iOS 版本：先看本机记录（SRTG 对得上才用）；没有就用启动时缓存的静态对照表
+            // （dl/iboot_map.json，纯本地查表，离线也立刻有结果），最后才上网找服务器补全。
             var localModel = ResolveRecoveryModel(info);
             var cachedIos = DeviceIosCache.LookupVerified(info.Ecid, info.Srtg);
+            var localGuess = cachedIos == null ? IbootMapService.LookupLocal(info.Srtg) : null;
             var iboot = !string.IsNullOrWhiteSpace(info.Srtg)
                 ? info.Srtg
                 : DeviceIosCache.LookupSrtg(info.Ecid);
@@ -2555,7 +2562,7 @@ namespace iMag
                 },
                 Model = localModel,
                 ProductType = info.ProductType,
-                IosVersion = cachedIos ?? "—",
+                IosVersion = cachedIos ?? localGuess?.Display ?? "—",
                 IBootVersion = iboot ?? "—",
                 Ecid = info.Ecid,
                 // 恢复 / DFU 模式拿不到 UDID，第四行改显示序列号（SRNM）
@@ -2646,11 +2653,15 @@ namespace iMag
                     }
                 }
 
-                // 没有可信的单机记录（第一次见这台机器 / 刷过机）→ 按 iBoot 反查全量对照表。
+                // 没有可信的单机记录（第一次见这台机器 / 刷过机）→ 按 iBoot 反查对照表。
+                // 先查本地静态表（theapplewiki 数据，启动时缓存的 dl/iboot_map.json），
+                // 没命中再问服务器（指定机型的上报 → 全机型上报，备选）。
                 // 同一 iBoot 对应多个 iOS 版本时显示区间，例如 10.2.2-10.3.3。
                 if (string.IsNullOrWhiteSpace(ios) && !string.IsNullOrWhiteSpace(info.Srtg))
                 {
-                    var guess = await IbootMapService.LookupAsync(info.Srtg, productType ?? info.Product);
+                    var guess = IbootMapService.LookupLocal(info.Srtg);
+                    if (guess == null || string.IsNullOrWhiteSpace(guess.Display))
+                        guess = await IbootMapService.LookupAsync(info.Srtg, productType ?? info.Product);
                     if (guess != null && !string.IsNullOrWhiteSpace(guess.Display))
                         ios = guess.Display;
 

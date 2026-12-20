@@ -260,6 +260,8 @@ function api_ensure_schema(PDO $pdo): void
     try { $pdo->exec('ALTER TABLE user_devices ADD COLUMN connect_count INT NOT NULL DEFAULT 0'); } catch (Throwable $e) { }
     // ECID（设备详情弹窗展示）
     try { $pdo->exec('ALTER TABLE user_devices ADD COLUMN ecid VARCHAR(32) NULL'); } catch (Throwable $e) { }
+    // 存储容量（如 16GB / 128GB / 1TB，账号「我的设备」展示）
+    try { $pdo->exec('ALTER TABLE user_devices ADD COLUMN capacity VARCHAR(16) NULL'); } catch (Throwable $e) { }
     // 单台设备是否对外隐藏：1 = 别人（包括好友）看不到这一台，自己仍然能看到
     try { $pdo->exec('ALTER TABLE user_devices ADD COLUMN is_hidden TINYINT NOT NULL DEFAULT 0'); } catch (Throwable $e) { }
 

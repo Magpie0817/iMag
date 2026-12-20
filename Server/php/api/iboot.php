@@ -14,7 +14,11 @@
  *
  * GET /api/iboot?iboot=iBoot-2817.1.1.0.1&product=iPhone5,4
  *   → {ok:true, found:true, iboot:"iBoot-2817.1.1.0.1", exact:"10.3.3"|null,
- *      min:"10.2.2", max:"10.3.3", versions:[{ios,hits,devices}], scope:"device"|"all"}
+ *      min:"10.2.2", max:"10.3.3", versions:[{ios,hits,devices}], scope:"device"|"static"|"all"}
+ *
+ * 反查优先级：指定机型的用户上报（最准）→ 静态对照表 dl/iboot_map.json
+ * （theapplewiki《IBoot (Bootloader)》整理，客户端启动时也会直接拉这份表做本地反查）
+ * → 全机型用户上报（备选）。客户端上报照常入库，作为静态表没覆盖到的兜底。
  */
 require_once __DIR__ . '/../lib/db.php';
 header('Content-Type: application/json; charset=utf-8');
@@ -162,15 +166,58 @@ function iboot_query(PDO $pdo, string $iboot, string $product): array
     }
 }
 
+/**
+ * 静态对照表（dl/iboot_map.json，由 Server/tools/build_iboot_map.py 生成）按 iBoot 反查。
+ * 返回已按版本号排好序的 iOS 版本数组；没有命中返回空数组。
+ */
+function iboot_static(string $iboot): array
+{
+    static $doc = null;
+    if ($doc === null) {
+        $raw = @file_get_contents(__DIR__ . '/../dl/iboot_map.json');
+        $d = $raw ? json_decode($raw, true) : null;
+        $doc = is_array($d) ? $d : [];
+    }
+    foreach (['map', 'pre'] as $sec) {
+        $list = $doc[$sec][$iboot] ?? null;
+        if (!is_array($list)) continue;
+        $out = [];
+        foreach ($list as $v) {
+            if (is_string($v) && $v !== '') $out[] = $v;
+        }
+        if (!empty($out)) return $out;
+    }
+    return [];
+}
+
 $scope = 'all';
 $rows  = $product !== '' ? iboot_query($pdo, $iboot, $product) : [];
+if (!empty($rows) && $product !== '') $scope = 'device';
 
-// 该机型还没数据（新表 / 冷门型号）：放宽到全表，宁可能用也别直接回「未知」
+// 该机型没有单独记录：先用静态对照表（theapplewiki 全量数据），再退到全机型上报
 if (empty($rows)) {
+    $static = iboot_static($iboot);
+    if (!empty($static)) {
+        $sv = [];
+        foreach ($static as $v) {
+            $sv[] = ['ios' => $v, 'hits' => 0, 'devices' => 0, 'lastSeen' => null];
+        }
+        echo json_encode([
+            'ok'       => true,
+            'found'    => true,
+            'iboot'    => $iboot,
+            'exact'    => count($static) === 1 ? $static[0] : null,
+            'min'      => $static[0],
+            'max'      => $static[count($static) - 1],
+            'count'    => count($static),
+            'versions' => $sv,
+            'hits'     => 0,
+            'scope'    => 'static',
+        ], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
     $rows  = $product !== '' ? iboot_query($pdo, $iboot, '') : [];
     $scope = 'all';
-} elseif ($product !== '') {
-    $scope = 'device';
 }
 
 if (empty($rows)) {

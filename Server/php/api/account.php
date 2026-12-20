@@ -2,7 +2,7 @@
 /**
  * 账号扩展 API：经验值 / 设备记录 / 排行榜 / 忘记密码
  *
- *   POST /api/account  {action:"device",  token, udid, serial, iosVersion, productType}
+ *   POST /api/account  {action:"device",  token, udid, serial, iosVersion, productType, capacity}
  *   POST /api/account  {action:"exp",     token, event, ref}
  *   POST /api/account  {action:"set_privacy", token, devicePublic}
  *   GET  /api/account?action=profile&token=...
@@ -155,7 +155,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
         $devices = [];
         if ($friendStatus === 'friends') {
             $stmt = $pdo->prepare(
-                'SELECT udid, serial, ios_version, product_type, ecid, connect_count, first_seen, last_seen
+                'SELECT udid, serial, ios_version, product_type, ecid, capacity, connect_count, first_seen, last_seen
                  FROM user_devices WHERE user_id = ? AND is_hidden = 0
                  ORDER BY last_seen DESC LIMIT 100'
             );
@@ -168,6 +168,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
                     'iosVersion'   => $d['ios_version'],
                     'productType'  => $d['product_type'],
                     'ecid'         => $d['ecid'],
+                    'capacity'     => $d['capacity'],
                     'connectCount' => (int)$d['connect_count'],
                     'firstSeen'    => $d['first_seen'],
                     'lastSeen'     => $d['last_seen'],
@@ -175,7 +176,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
             }
         } elseif ($devicePublic) {
             $stmt = $pdo->prepare(
-                'SELECT product_type, ios_version, connect_count, last_seen
+                'SELECT product_type, ios_version, capacity, connect_count, last_seen
                  FROM user_devices WHERE user_id = ? AND connect_count >= 3 AND is_hidden = 0
                  ORDER BY last_seen DESC LIMIT 100'
             );
@@ -184,6 +185,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
                 $devices[] = [
                     'productType'  => $d['product_type'],
                     'iosVersion'   => $d['ios_version'],
+                    'capacity'     => $d['capacity'],
                     'connectCount' => (int)$d['connect_count'],
                     'lastSeen'     => $d['last_seen'],
                 ];
@@ -310,7 +312,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
             api_out(403, ['error' => 'not_friend', 'message' => '只有互为好友才能查看完整设备信息']);
 
         $stmt = $pdo->prepare(
-            'SELECT udid, serial, ios_version, product_type, ecid, connect_count, first_seen, last_seen
+            'SELECT udid, serial, ios_version, product_type, ecid, capacity, connect_count, first_seen, last_seen
              FROM user_devices WHERE user_id = ? AND is_hidden = 0
              ORDER BY last_seen DESC LIMIT 100'
         );
@@ -323,6 +325,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
                 'iosVersion'   => $d['ios_version'],
                 'productType'  => $d['product_type'],
                 'ecid'         => $d['ecid'],
+                'capacity'     => $d['capacity'],
                 'connectCount' => (int)$d['connect_count'],
                 'firstSeen'    => $d['first_seen'],
                 'lastSeen'     => $d['last_seen'],
@@ -493,7 +496,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
 
     // 「我的设备」：连接过至少 3 次的设备（按最近使用排序）
     $stmt = $pdo->prepare(
-        'SELECT udid, serial, ios_version, product_type, ecid, connect_count, first_seen, last_seen, is_hidden
+        'SELECT udid, serial, ios_version, product_type, ecid, capacity, connect_count, first_seen, last_seen, is_hidden
          FROM user_devices WHERE user_id = ? AND connect_count >= 3
          ORDER BY last_seen DESC LIMIT 100'
     );
@@ -506,6 +509,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
             'iosVersion'   => $d['ios_version'],
             'productType'  => $d['product_type'],
             'ecid'         => $d['ecid'],
+            'capacity'     => $d['capacity'],
             'connectCount' => (int)$d['connect_count'],
             'firstSeen'    => $d['first_seen'],
             'lastSeen'     => $d['last_seen'],
@@ -590,20 +594,28 @@ switch ($action) {
         $ios    = trim((string)($body['iosVersion'] ?? ''));
         $pt     = trim((string)($body['productType'] ?? ''));
         $ecid   = trim((string)($body['ecid'] ?? ''));
+        $capacity = trim((string)($body['capacity'] ?? ''));
+        // 只记录 16GB / 128GB / 1TB（或带空格）这类标称容量；格式不对按“未提供”处理，
+        // 配合下面的 COALESCE 保留服务器上已有的容量，不会把旧数据清空。
+        if ($capacity !== '' && !preg_match('/^[0-9]{1,4}(?:\.[0-9]{1,2})?\s?(?:GB|TB)$/i', $capacity)) {
+            $capacity = '';
+        }
         if ($udid === '') api_out(400, ['error' => 'bad_udid']);
 
         $pdo->prepare(
-            'INSERT INTO user_devices (user_id, udid, serial, ios_version, product_type, ecid, connect_count)
-             VALUES (?, ?, ?, ?, ?, ?, 1)
+            'INSERT INTO user_devices (user_id, udid, serial, ios_version, product_type, ecid, capacity, connect_count)
+             VALUES (?, ?, ?, ?, ?, ?, ?, 1)
              ON DUPLICATE KEY UPDATE serial = VALUES(serial), ios_version = VALUES(ios_version),
                                      product_type = VALUES(product_type),
                                      ecid = COALESCE(VALUES(ecid), ecid),
+                                     capacity = COALESCE(VALUES(capacity), capacity),
                                      connect_count = connect_count + 1, last_seen = NOW()'
         )->execute([$u['id'], $udid,
                     $serial !== '' ? $serial : null,
                     $ios !== '' ? $ios : null,
                     $pt !== '' ? $pt : null,
-                    $ecid !== '' ? $ecid : null]);
+                    $ecid !== '' ? $ecid : null,
+                    $capacity !== '' ? $capacity : null]);
 
         api_out(200, ['ok' => true]);
     }
