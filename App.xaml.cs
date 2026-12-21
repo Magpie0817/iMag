@@ -509,9 +509,6 @@ namespace iMag
             AppNotifier.Init();
             // 恢复上次的登录状态（token 在 PasswordVault，用户快照在 LocalSettings）
             AccountService.Instance.Init();
-            // iBoot → iOS 对照表：先读本地缓存（纯文件读取，离线可用），
-            // 联网刷新在 StartupTasksAsync 里做（受隐私政策 / 封禁 / 网络闸门约束）。
-            IbootMapService.LoadCache();
             try
             {
                 Log($"OnLaunched: 即将 new MainWindow()（+{_startupWatch.ElapsedMilliseconds} ms）");

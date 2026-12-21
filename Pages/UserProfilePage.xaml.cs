@@ -24,6 +24,7 @@ public sealed partial class UserProfilePage : Page
     /// <summary>
     /// 是否已是好友。只有好友才拿得到完整设备字段（序列号 / UDID / ECID），
     /// 所以也只有好友的设备卡片才可点开详情；非好友的卡片一律不响应点击。
+    /// 好友详情里的序列号仍然只显示后四位。
     /// </summary>
     private bool _isFriend;
 
@@ -119,7 +120,7 @@ public sealed partial class UserProfilePage : Page
         DeviceGrid.Visibility = Visibility.Visible;
 
         // 非好友：明确告诉用户「为什么点不开」，而不是点开一个字段全空白的详情
-        DeviceHintText.Text = "加为好友后可点击设备卡片查看完整信息（序列号 / UDID / ECID）。";
+        DeviceHintText.Text = "加为好友后可点击设备卡片查看设备详情（序列号仅显示后四位）。";
         DeviceHintText.Visibility = _isFriend ? Visibility.Collapsed : Visibility.Visible;
 
         LayoutDeviceGrid();
@@ -541,8 +542,9 @@ public sealed partial class UserProfilePage : Page
         AddRow("存储容量", d.Capacity);
         AddRow("产品类型", d.ProductType);
         AddRow("iOS 版本", d.IosVersion);
-        // 32 位机型的序列号可反查保修 / 激活状态，好友详情里也不给
-        AddRow("序列号", DeviceModelMap.Is32BitDevice(d.ProductType) ? "该机型不展示" : d.Serial);
+        // 32 位机型的序列号可反查保修 / 激活状态，好友详情里也不给；
+        // 其余机型即使好友可见，也只展示序列号后四位。
+        AddRow("序列号", DeviceModelMap.Is32BitDevice(d.ProductType) ? "该机型不展示" : d.SerialMasked);
         AddRow("ECID", d.Ecid);
         AddRow("UDID", d.Udid);
         AddRow("连接次数", d.ConnectCount + " 次");

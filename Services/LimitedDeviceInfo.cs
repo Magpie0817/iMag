@@ -25,7 +25,7 @@ public sealed class LimitedDeviceInfo
     public string Model { get; init; } = "—";
     /// <summary>DFU / pwnedDFU 下的机型标识（如 iPhone9,2），恢复模式可能为空。</summary>
     public string ProductType { get; init; } = "";
-    /// <summary>iOS 版本：初值来自本机记录 / 本地 iBoot 对照表，之后可由服务器反查结果回填。</summary>
+    /// <summary>iOS 版本范围：由服务器按本次本地读取的 iBoot 联网匹配；无法匹配时保持「—」。</summary>
     public string IosVersion { get; set; } = "—";
     /// <summary>恢复模式显示的 iBoot 版本（SRTG 或本机 build-version 读取结果）；DFU / 未信任模式不使用。</summary>
     public string IBootVersion { get; set; } = "—";

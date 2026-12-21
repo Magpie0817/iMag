@@ -61,6 +61,20 @@
 
   <ItemGroup>
     <!--
+      WindowsPhone\iMagAccountAssistant 是独立的 Visual Studio 2015
+      Windows Phone 8.1 账号助手工程，不属于 desktop 主程序；
+      默认通配不要把它的 C# / XAML / 资源编进 iMag。
+    -->
+    <Compile Remove="WindowsPhone\**" />
+    <Page Remove="WindowsPhone\**" />
+    <Content Remove="WindowsPhone\**" />
+    <None Remove="WindowsPhone\**" />
+    <EmbeddedResource Remove="WindowsPhone\**" />
+    <PRIResource Remove="WindowsPhone\**" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!--
       Tools\DfuHelper 是 USB 驱动准备工具的源码（独立控制台工程，net8.0）。
       它的产物 DfuHelper.exe 已经放进 Tools\ramdisk\drv\ 随包分发，
       源码本身不能进主程序，否则会被当应用源码编进去（入口点冲突）。

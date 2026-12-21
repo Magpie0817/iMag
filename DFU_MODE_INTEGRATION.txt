@@ -1,0 +1,54 @@
+iMag 1.0.8.8 DFU / 恢复模式识别与页面说明
+==========================================
+
+机型识别（所有 iPhone / iPad / iPod）
+- 新增 Services\RecoveryBoardDatabase.cs：CPID + BDID → ProductType。
+  数据来自 libirecovery data/devices.txt（2026-12-18 快照），共 187 条，覆盖全部
+  iPhone / iPad / iPod；已确认同一 (CPID, BDID) 不会对应不同 ProductType。
+- RecoveryIdentify 和 DeviceBoardMap 统一使用这张完整表；恢复模式 / DFU 的识别顺序：
+  1) irecovery 的 PRODUCT；
+  2) 正常模式连接时按 ECID 缓存的 ProductType（DeviceIosCache 新增字段，旧格式向后兼容）；
+  3) CPID + BDID 完整板型表；
+  4) 仍无法识别时才显示 SoC + BDID。
+- 正常模式（包括未信任设备能读取到机型时）会记录 ProductType；设备以后进入
+  恢复 / DFU，即使 PRODUCT 为 N/A 也能认出机型。
+- 恢复 / DFU 设备从一台换成另一台时，精简页会跟着切换，不再停留在上一台；
+  托盘通知、设备切换器、FlashPage、RamdiskToolPage 也使用解析后的机型。
+
+DFU 页面（仿爱思助手的信息布局）
+- 标题直接显示“DFU模式”；模式徽章连同它的白色圆角底一起隐藏，不再出现空白小白点。
+- DFU 模式只显示：设备型号、产品类型、ECID；隐藏 iOS 版本和序列号。
+- ECID 统一显示为 `0x` + 去掉前导零的大写十六进制，例如：0x92016089A0F26；
+  DFU 和恢复模式相同。
+- 按 ProductType 生成退出 DFU 的按键步骤：
+  - iPhone 7 / 7 Plus：同时按住“音量减”键和“开机”键。
+  - iPhone 8 及更新机型：先按一下“音量加”键，再按一下“音量减”键，
+    然后按住“开机”键。
+  - iPhone 6s 及更早：同时按住“主屏幕按钮”和“开机”键。
+  - iPad / iPod 按是否有主屏幕按钮分别给出对应步骤。
+- 提供“退出DFU模式”（弹窗显示上述步骤）和“去刷机”（进入刷机页）两个按钮。
+- 按你的要求，没有显示网络制式。
+- 不涉及 SHSH 逻辑；tsschecker 保持移除。
+
+恢复模式页面
+- 去掉重复的模式徽章（连同白色圆角底一起隐藏），只保留标题“恢复模式”。
+- 不再显示 iOS 版本，改为显示 iBoot 版本；字段顺序为：
+  设备型号 / 产品类型 / 序列号 / ECID / iBoot 版本。
+- iBoot 优先取 irecovery 的 SRTG；本地没有时使用正常模式缓存的 iBoot，仍没有时使用服务器记录。
+- 操作按钮：退出恢复模式、去刷机。
+
+验证
+- 实际连接 iPod touch 5（DFU，CPID 0x8942 / BDID 0x00）：
+  页面显示“iPod touch (第 5 代)”、产品类型“iPod5,1”、
+  ECID“0x218C2017D29”，退出说明为“主屏幕按钮 + 开机键”。
+- 实际连接 iPod touch 5（恢复模式）：
+  页面显示“iPod touch (第 5 代) / iPod5,1 / CCQKVAYTFFCJ /
+  0x218C2017D29 / iBoot-1537.9.55”，标题上方没有空白小白点。
+- 实际连接 iPhone 7 Plus（恢复模式，CPID 0x8010 / BDID 0x0A）：
+  页面显示“iPhone 7 Plus / iPhone9,2 / DX3V1K8EHFY0 /
+  0x92016089A0F26 / iBoot-3406.60.10”，按钮为“退出恢复模式”和“去刷机”。
+  重复的“恢复模式”徽章已移除。
+- iPhone9,2 在恢复模式时页面已显示“iPhone 7 Plus”；
+  CPID 0x8010 / BDID 0x0A 在完整表中对应 iPhone9,2。
+- 页面从 iPhone 的恢复模式自动切换到另一台 DFU 设备，设备切换器与页面一致。
+- Package.appxmanifest：1.0.8.8；本机已签名、安装并运行。
