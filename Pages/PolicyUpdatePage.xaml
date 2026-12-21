@@ -38,18 +38,18 @@
                         <!-- 内置版本的更新说明（用户协议 + 隐私政策各一条） -->
                         <StackPanel x:Name="ChangeList" Spacing="8">
                             <StackPanel Spacing="3">
-                                <TextBlock Text="《用户协议》新增&quot;网络安全与法律责任&quot;章节" helpers:Loc.Text="PolicyUpdate.Text.e5e5b273" FontSize="13"
+                                <TextBlock Text="《用户协议》新增「第三方插件与插件平台」并明确 GPL-3.0 开源许可" helpers:Loc.Text="PolicyUpdate.Text.e5e5b273" FontSize="13"
                                            FontWeight="SemiBold" TextWrapping="Wrap"/>
                                 <TextBlock FontSize="13" TextWrapping="Wrap"
                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                           Text="明确禁止对 iMag 客户端、iMarth Passport 账号服务及其接口实施黑客行为，包括未授权访问、探测漏洞、绕过登录或权限校验、注入篡改、拒绝服务、批量爬取等。违反者将被立即停止服务、封禁账号，并依法追究法律责任。" helpers:Loc.Text="PolicyUpdate.Text.56c3511f"/>
+                                           Text="补充第三方插件的审核、运行风险与作者责任，支持举报、下架与撤回；明确 iMag 客户端以 GPL-3.0 开源，本协议不限制许可证授予的权利。" helpers:Loc.Text="PolicyUpdate.Text.56c3511f"/>
                             </StackPanel>
                             <StackPanel Spacing="3">
-                                <TextBlock Text="《隐私政策》补充数据管理、越狱检测与私信已读" helpers:Loc.Text="PolicyUpdate.Text.8f32d6ec" FontSize="13"
+                                <TextBlock Text="《隐私政策》补充插件平台、云验机、Apple ID 签名与第三方查询说明" helpers:Loc.Text="PolicyUpdate.Text.8f32d6ec" FontSize="13"
                                            FontWeight="SemiBold" TextWrapping="Wrap"/>
                                 <TextBlock FontSize="13" TextWrapping="Wrap"
                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                           Text="照片、视频、通讯录与书签只在你主动使用数据管理时于本机读取和展示，不会上传；越狱检测结果只在本机展示；私信会记录已读 / 未读状态并展示给发送方。" helpers:Loc.Text="PolicyUpdate.Text.36990de3"/>
+                                           Text="补充插件市场与插件运行、云验机图片、Apple ID 签名、SHSH / 激活锁 / iBoot 查询与匿名安装标识等数据处理说明，并如实说明传输方式与第三方共享范围。" helpers:Loc.Text="PolicyUpdate.Text.36990de3"/>
                             </StackPanel>
                         </StackPanel>
 
