@@ -1527,10 +1527,6 @@ namespace iMag
             // 插件（imagxhci）：首次铺内置包；已安装则静默检查服务器最新版并自动更新
             _ = PluginManager.AutoProvisionAsync();
 
-            // iBoot → iOS 静态对照表（dl/iboot_map.json）：启动时拉最新版并缓存到本地，
-            // 恢复 / DFU 模式查 iOS 版本优先用这份本地表，离线也能用。
-            _ = IbootMapService.RefreshAsync();
-
             // 第三方插件：已安装的插件到插件平台（api/plugins?action=index）静默检查更新
             _ = PluginManager.CheckStoreUpdatesAsync();
 
@@ -1916,21 +1912,24 @@ namespace iMag
         /// 未信任只保留「设备信息」「刷机」；恢复 / DFU / pwnedDFU 另外显示
         /// 「工具箱」「多任务」「下载」（Pwn / Ramdisk / 下载任务从这里进入）。
         /// 顶部账户按钮与底部设备切换器保持与正常模式一致，
-        /// 默认停在「设备信息」页（= 精简信息页）。
+        /// 自动切换时可在 preserveCurrentPage 下保留用户当前停留的非设备页；其余情况默认停在设备信息页。
         /// </summary>
-        private void ShowLimitedMode(LimitedDeviceInfo info)
+        private void ShowLimitedMode(LimitedDeviceInfo info, bool preserveCurrentPage = false)
         {
             _limitedInfo = info;
             // 恢复 / DFU 设备一定是 USB；不要让上一台 Wi-Fi 设备留下的 4 秒轮询间隔拖慢拔线检测。
             if (_recoveryMode && _pollTimer != null)
                 _pollTimer.Interval = TimeSpan.FromMilliseconds(1500);
 
+            var currentTag = (NavView.SelectedItem as NavigationViewItem)?.Tag?.ToString();
             foreach (var it in NavView.MenuItems)
             {
                 if (it is not NavigationViewItem ni) continue;
                 var tag = ni.Tag?.ToString();
                 bool keep = tag is "Devices" or "Flash" ||
-                            (_recoveryMode && (tag is "Toolbox" or "MultiTask"));
+                            (_recoveryMode && (tag is "Toolbox" or "MultiTask")) ||
+                            (preserveCurrentPage &&
+                             string.Equals(tag, currentTag, StringComparison.Ordinal));
                 ni.Visibility = keep ? Visibility.Visible : Visibility.Collapsed;
             }
             // 恢复模式下入口已显示，确保不会被上一台 Wi-Fi 设备的限制状态置灰。
@@ -1958,10 +1957,18 @@ namespace iMag
             else
                 GateFrame.Visibility = Visibility.Collapsed;
 
-            // 默认选中「设备信息」，并导航到精简信息页
-            SelectSidebarItem("Devices");
-            NavigateLimitedPage(info);
-            UpdateTitleBarTabs("Devices");
+            if (!preserveCurrentPage)
+            {
+                // 默认选中「设备信息」，并导航到精简信息页
+                SelectSidebarItem("Devices");
+                NavigateLimitedPage(info);
+                UpdateTitleBarTabs("Devices");
+            }
+            else
+            {
+                App.Log("精简模式：自动设备切换，保留当前页面 " +
+                    (ContentFrame.Content?.GetType().Name ?? "（无）"));
+            }
             UpdateTitleBarPassthrough();
 
             // 精简模式下列出所有普通设备 + 当前恢复设备，用户可以用底部设备切换器自由切换
@@ -2014,14 +2021,18 @@ namespace iMag
             ExitLimitedMode();
         }
 
-        /// <summary>还原精简模式对边栏的改动，并把「设备信息」高亮还回去。</summary>
-        private void ExitLimitedMode()
+        /// <summary>
+        /// 还原精简模式对边栏的改动；默认回到设备信息页高亮，
+        /// 自动设备模式切换时可按 preserveCurrentPage 保留用户当前页面。
+        /// </summary>
+        private void ExitLimitedMode(bool preserveCurrentPage = false)
         {
             _limitedInfo = null;
             _uiDirty = true;
             _hasDevice = false;
             _uiTrusted = false;
 
+            var currentTag = (NavView.SelectedItem as NavigationViewItem)?.Tag?.ToString();
             bool dev = AppSettings.Instance.DeveloperMode;
             foreach (var it in NavView.MenuItems)
                 if (it is NavigationViewItem ni) ni.Visibility = Visibility.Visible;
@@ -2031,7 +2042,10 @@ namespace iMag
             // 刷机（升级可用，降级 / 专业刷机未完成）：收进开发人员模式
             // 数据管理不再收：媒体目录对未越狱设备也开放（AFC 媒体域），普通用户要能进
             // 多任务不收：工具箱打开的每个工具都挂在多任务页里，藏了多任务工具箱就没法用
-            if (FlashNavItem != null) FlashNavItem.Visibility = dev ? Visibility.Visible : Visibility.Collapsed;
+            if (FlashNavItem != null)
+                FlashNavItem.Visibility = dev ||
+                    (preserveCurrentPage && string.Equals(currentTag, "Flash", StringComparison.Ordinal))
+                    ? Visibility.Visible : Visibility.Collapsed;
             if (DataNavItem != null) DataNavItem.Visibility = Visibility.Visible;
             if (SettingsNavItem != null) SettingsNavItem.Visibility = Visibility.Visible;
             if (DownloadNavItem != null) DownloadNavItem.Visibility = Visibility.Visible;
@@ -2040,17 +2054,25 @@ namespace iMag
             if (_accountMenuItem != null) _accountMenuItem.Visibility = Visibility.Visible;
             if (DevicePickerFooter != null) DevicePickerFooter.Visibility = Visibility.Visible;
 
-            _suppressSelectionNav = true;
-            try
+            if (!preserveCurrentPage)
             {
-                foreach (var it in NavView.MenuItems)
-                    if (it is NavigationViewItem ni && ni.Tag?.ToString() == "Devices") { NavView.SelectedItem = ni; break; }
-            }
-            catch { }
-            finally { _suppressSelectionNav = false; }
+                _suppressSelectionNav = true;
+                try
+                {
+                    foreach (var it in NavView.MenuItems)
+                        if (it is NavigationViewItem ni && ni.Tag?.ToString() == "Devices") { NavView.SelectedItem = ni; break; }
+                }
+                catch { }
+                finally { _suppressSelectionNav = false; }
 
-            ContentFrame.Content = null;
-            HideTitleBarTabs();
+                ContentFrame.Content = null;
+                HideTitleBarTabs();
+            }
+            else
+            {
+                App.Log("精简模式：自动退出设备模式，保留当前页面 " +
+                    (ContentFrame.Content?.GetType().Name ?? "（无）"));
+            }
             UpdateTitleBarPassthrough();
 
             // 精简模式里所有项都被改过可见性，出来后按「开发人员模式 + Wi-Fi 链路」重新收一遍
@@ -2110,7 +2132,8 @@ namespace iMag
                     {
                         this.DispatcherQueue.TryEnqueue(() =>
                         {
-                            if (pollGen == _pollGeneration) ExitRecoveryMode();
+                            if (pollGen == _pollGeneration)
+                                ExitRecoveryMode(preserveCurrentPage: true);
                         });
                     }
                     else if (hadRecovery)
@@ -2143,6 +2166,7 @@ namespace iMag
                                        !string.Equals(_recoveryDevice.Srtg, rec.Srtg, StringComparison.OrdinalIgnoreCase);
                         _recoveryDevice = rec;
                         if (changed)
+                        {
                             this.DispatcherQueue.TryEnqueue(() =>
                             {
                                 if (pollGen != _pollGeneration) return;
@@ -2150,8 +2174,10 @@ namespace iMag
 
                                 // 恢复设备换成另一台时，如果当前正停在精简页，直接跟着切过去；
                                 // 否则页面会继续显示上一台（设备切换器里却已经是新设备）。
-                                if (_recoveryMode) ShowRecoveryMode(rec);
+                                if (_recoveryMode || NativeOsCheckService.MatchesPendingTarget(rec))
+                                    ShowRecoveryMode(rec, preserveCurrentPage: true);
                             });
+                        }
                     }
                     else if (probed)
                     {
@@ -2165,7 +2191,8 @@ namespace iMag
                             if (recoveryGone)
                                 this.DispatcherQueue.TryEnqueue(() =>
                                 {
-                                    if (pollGen == _pollGeneration) ExitRecoveryMode();
+                                    if (pollGen == _pollGeneration)
+                                        ExitRecoveryMode(preserveCurrentPage: true);
                                 });
                             else if (hadRecovery)
                                 this.DispatcherQueue.TryEnqueue(() =>
@@ -2192,7 +2219,7 @@ namespace iMag
                         this.DispatcherQueue.TryEnqueue(() =>
                         {
                             if (pollGen != _pollGeneration) return;
-                            ShowRecoveryMode(info);
+                            ShowRecoveryMode(info, preserveCurrentPage: true);
                         });
                         return;
                     }
@@ -2223,6 +2250,11 @@ namespace iMag
                 // 用户在设备切换器里选中的是恢复设备：普通设备的信任状态先不动，
                 // 等退出恢复模式时再由 RetryDetection 重新算一遍。
                 if (_recoveryMode && !recoveryGone) return;
+                // 原生系统检测等待目标恢复设备：即使还有别的普通设备，也先切到恢复/DFU 页，
+                // 不在这一轮把刚切出来的精简页又顶回普通设备界面。
+                if (!recoveryGone && _recoveryDevice != null &&
+                    NativeOsCheckService.MatchesPendingTarget(_recoveryDevice))
+                    return;
 
                 // 正常模式刚发现设备：先在 UI 上亮出连接提示，再去跑可能耗时数秒的信任 / 详情读取。
                 // 注意此时 _hasDevice 仍是上一轮界面状态，不能等 UpdateUi(true, ...) 才显示。
@@ -2476,7 +2508,7 @@ namespace iMag
             try
             {
                 if (_recoveryMode)
-                    ExitRecoveryMode();
+                    ExitRecoveryMode(preserveCurrentPage: true);
                 else if (hadRecovery)
                     _ = RefreshSidebarDevicesAsync();
                 UpdateUi(false, false);
@@ -2636,6 +2668,46 @@ namespace iMag
             return false;
         }
 
+        /// <summary>
+        /// 设备断开 / 重连时是否需要回到「设备信息」页：
+        /// 只有当前停在应用管理 / 数据管理，或当前没有可保留的页面时才需要；
+        /// 其它页面保持不动。
+        /// </summary>
+        private bool ShouldReturnToDevicesForDeviceChange()
+        {
+            if (ContentFrame?.Content == null) return true;
+            if (ContentFrame.Content is iMag.Pages.AppsPage or iMag.Pages.DataManagerPage) return true;
+            var tag = (NavView.SelectedItem as NavigationViewItem)?.Tag?.ToString();
+            return tag is "Apps" or "Data";
+        }
+
+        private void ReturnToDevicesIfNeeded(bool reduce)
+        {
+            if (!ShouldReturnToDevicesForDeviceChange()) return;
+            SelectSidebarItem("Devices");
+            if (ContentFrame?.Content is not DevicesPage)
+                NavigateByTag("Devices", reduce);
+        }
+
+        /// <summary>
+        /// 自动进入/退出恢复、DFU 精简界面时，是否保留用户当前停留的页面。
+        /// 应用管理、数据管理、设备信息（含恢复/DFU 详情）或无内容时仍切到设备信息；
+        /// 其它页面（工具箱、多任务、刷机、设置、下载等）在自动设备模式切换时保持不动。
+        /// 用户手动在设备切换器里选择设备时，不走这个判断，仍直接展示所选设备页面。
+        /// </summary>
+        private bool ShouldKeepCurrentPageOnDeviceModeTransition()
+        {
+            var content = ContentFrame?.Content;
+            if (content == null) return false;
+            if (content is iMag.Pages.AppsPage or iMag.Pages.DataManagerPage) return false;
+            if (content is DevicesPage or iMag.Pages.LimitedModePage or iMag.Pages.DfuModePage) return false;
+
+            // 侧栏选中项与页面不一致时也以页面类型为准；但如果侧栏仍停在应用/数据页，
+            // 说明正处在依赖正常设备的页面，优先回到设备信息。
+            var tag = (NavView.SelectedItem as NavigationViewItem)?.Tag?.ToString();
+            return tag is not ("Apps" or "Data");
+        }
+
         private void UpdateUi(bool present, bool trusted)
         {
             // 刷机中：设备断开/进恢复模式是正常现象，绝不能因此重建界面
@@ -2717,16 +2789,15 @@ namespace iMag
                 NavView.Visibility = Visibility.Visible;
                 GateFrame.Visibility = Visibility.Collapsed;
 
-                SelectSidebarItem("Devices");
-                if (ContentFrame.Content is not DevicesPage)
-                    NavigateByTag("Devices", reduce);
+                // 设备刚接入但还没信任：只有当前在应用管理/数据管理（或还没有内容页）时才回设备信息；
+                // 其它页面保持不动，信任通过后继续留在原页面。
+                ReturnToDevicesIfNeeded(reduce);
                 if (ContentFrame.Content is DevicesPage pendingDevicesPage)
                     pendingDevicesPage.ShowTrustView(_lastTrust, _trustDeviceLabel);
 
                 _sidebarDevices.Clear();
                 DevicePickerName.Text = "—";
                 App.SetSelectedDevice(null);
-                UpdateTitleBarTabs("Devices");
             }
             else
             {
@@ -2767,8 +2838,9 @@ namespace iMag
                     return;
                 }
 
-                // 有设备→无设备：不切到独立的 ConnectionGatePage，而是保留边栏，
-                // 直接让设备信息页显示“连接设备以继续”的空状态。
+                // 有设备→无设备：不切到独立的 ConnectionGatePage，而是保留边栏；
+                // 只有当前在应用管理 / 数据管理（或没有可保留的页面）才回设备信息页，
+                // 其它页面保持当前页面不动。
                 if (GateFrame.Visibility == Visibility.Visible)
                     AnimationHelper.CrossFade(NavView, GateFrame, reduce);
                 else
@@ -2776,9 +2848,7 @@ namespace iMag
                 NavView.Visibility = Visibility.Visible;
                 GateFrame.Visibility = Visibility.Collapsed;
 
-                SelectSidebarItem("Devices");
-                if (ContentFrame.Content is not DevicesPage)
-                    NavigateByTag("Devices", reduce);
+                ReturnToDevicesIfNeeded(reduce);
                 if (ContentFrame.Content is DevicesPage devicesPage)
                     devicesPage.ShowNoDeviceNow();
 
@@ -2817,7 +2887,7 @@ namespace iMag
         /// 进入恢复 / DFU / pwnedDFU 精简模式。与「未信任精简模式」共用同一套边栏
         /// （设备信息 / 刷机 / 设置；恢复类模式额外显示工具箱 / 多任务 / 下载），默认停在「设备信息」页。
         /// </summary>
-        private void ShowRecoveryMode(RecoveryDeviceInfo info)
+        private void ShowRecoveryMode(RecoveryDeviceInfo info, bool preserveCurrentPage = false)
         {
             // 刷机中设备断开并进入恢复模式是正常流程，不弹精简页
             if (IsRestoring) return;
@@ -2839,21 +2909,41 @@ namespace iMag
                 _recoveryInfo.Ecid == info.Ecid && _recoveryInfo.Mode == info.Mode)
             {
                 // 恢复模式页打开后，iBoot 可能才由本机 build-version 读到；
-                // 同一台设备/同一模式下只更新这一行，不重建整页。
+                // 同一台设备/同一模式下只更新这两行，不重建整页。
                 if (!string.Equals(_recoveryInfo.Srtg, info.Srtg, StringComparison.OrdinalIgnoreCase))
                 {
                     _recoveryInfo = info;
+                    var ibootNow = (info.Srtg ?? "").Trim();
                     if (_limitedInfo != null)
-                        _limitedInfo.IBootVersion = string.IsNullOrWhiteSpace(info.Srtg) ? "—" : info.Srtg;
+                    {
+                        _limitedInfo.IBootVersion = ibootNow.Length == 0 ? "—" : ibootNow;
+                        // 本次 iBoot 变了/没读到：旧 iOS 结论作废，必须重新由本次 iBoot 得出。
+                        _limitedInfo.IosVersion = "—";
+                    }
                     if (ContentFrame.Content is LimitedModePage p)
-                        p.UpdateIBootVersion(info.Srtg);
-                    if (!string.IsNullOrWhiteSpace(info.Srtg))
+                    {
+                        p.UpdateIBootVersion(ibootNow);
+                        p.UpdateIosVersion("—");
+                    }
+                    if (ibootNow.Length > 0)
                     {
                         DeviceIosCache.RememberSrtg(info.Ecid, info.Srtg);
                         UpdateRecoveryIosFromIboot(info);   // iBoot 刚读到：顺便补 iOS 版本
+                        TryNativeOsCheck(info);
                     }
                 }
                 return;
+            }
+
+            // 自动检测到恢复 / DFU 设备时，如果用户正停在其它可用页面，不强行切到恢复详情；
+            // 手动在设备切换器里选择恢复设备时 preserveCurrentPage 为 false，仍直接展示详情。
+            bool keepCurrentPage = preserveCurrentPage && ShouldKeepCurrentPageOnDeviceModeTransition();
+            if (preserveCurrentPage)
+            {
+                App.Log("恢复/DFU 自动切换：保留当前页=" + keepCurrentPage +
+                        "，页面=" + (ContentFrame.Content?.GetType().Name ?? "（无）") +
+                        "，侧栏=" + ((NavView.SelectedItem as NavigationViewItem)?.Tag?.ToString() ?? "（无）") +
+                        "，模式=" + info.Mode);
             }
 
             _recoveryMode = true;
@@ -2866,23 +2956,15 @@ namespace iMag
             // 恢复 / DFU / pwnedDFU 也推「新设备连接」，内容只给机型 + 模式
             MaybeNotifyRecovery(info);
 
-            // ── 恢复 / DFU 模式：不上传任何设备资料；iOS 版本只按本机 iBoot 推测 ──
+            // ── 恢复 / DFU 模式：本地读取 iBoot，联网查询服务器上的 iOS 版本范围 ──
             // 机型：PRODUCT → 本地板型表（CPID+BDID）；都认不出就保持「—」。
-            // iOS 版本：本机缓存（要求本次 SRTG 与上次记录一致，证明没刷过机）→
-            //   本地缓存的服务器 iBoot 对照表（dl/iboot_map.json，启动 / 进入恢复模式时拉取）→
-            //   表上没命中再向服务器 api/iboot.php 反查（服务器最新静态表 + 用户正常模式上传的记录）。
-            //   全程只读查询 iBoot，不上传序列号 / ECID / 机型等设备资料。
+            // iBoot：只用本次本机读到的 SRTG（SRTG 为 N/A 时，RecoveryModeService 已在
+            //   本机通过 libirecovery 读取 recovery 环境的 build-version）；不回退历史缓存。
+            // iOS 版本：不再使用正常模式缓存或本地静态表，只有本次读到 iBoot 时才向服务器
+            //   查询对应 iOS 版本范围（请求只带 iBoot 和机型，不带序列号 / ECID）。
+            // 本次读不到 iBoot 时，iBoot 与 iOS 都保持「—」，不查询、不补全。
             var localModel = ResolveRecoveryModel(info);
-            var cachedIos = DeviceIosCache.LookupVerified(info.Ecid, info.Srtg);
-            // iBoot：SRTG；SRTG 为 N/A 时，RecoveryModeService 已经在本机通过
-            // libirecovery 读取 recovery 环境的 build-version（不请求服务器）。
-            var iboot = !string.IsNullOrWhiteSpace(info.Srtg)
-                ? info.Srtg
-                : DeviceIosCache.LookupSrtg(info.Ecid);
-            IbootMapService.LoadCache();
-            var localGuess = cachedIos == null && !string.IsNullOrWhiteSpace(iboot)
-                ? IbootMapService.LookupLocal(iboot)
-                : null;
+            var iboot = (info.Srtg ?? "").Trim();
             DeviceIosCache.RememberSrtg(info.Ecid, info.Srtg);   // 记录本次 SRTG，供下次比对
 
             var limited = new LimitedDeviceInfo
@@ -2895,8 +2977,8 @@ namespace iMag
                 },
                 Model = localModel,
                 ProductType = info.ProductType,
-                IosVersion = cachedIos ?? localGuess?.Display ?? "—",
-                IBootVersion = iboot ?? "—",
+                IosVersion = "—",
+                IBootVersion = string.IsNullOrWhiteSpace(iboot) ? "—" : iboot,
                 Ecid = info.Ecid,
                 // 恢复 / DFU 模式拿不到 UDID，第四行改显示序列号（SRNM）
                 IdLabel = "序列号",
@@ -2908,38 +2990,32 @@ namespace iMag
 
             // 边栏设备切换器由 ShowLimitedMode 统一刷新：
             // 「普通设备 + 当前这台恢复设备」会并列列出，用户可以自由切换
-            ShowLimitedMode(limited);
+            ShowLimitedMode(limited, keepCurrentPage);
 
-            // 本机记录与本地对照表都没给出 iOS 版本时，按 iBoot 向服务器反查
-            // （只查 iBoot，不上传序列号 / ECID 等设备资料）。
+            // 只有本次读到了 iBoot 才向服务器查询 iOS 版本范围；
+            // 读不到时保持未知，不用服务器数据补全。
             UpdateRecoveryIosFromIboot(info);
+            TryNativeOsCheck(info);
         }
 
         /// <summary>
-        /// 恢复 / DFU 模式：按本机 iBoot 推测 iOS 版本。
-        /// 先查本地缓存的服务器对照表（dl/iboot_map.json），没命中再问服务器 api/iboot.php
-        /// （服务器最新静态表 → 用户正常模式上传的 iBoot 记录）。只读查询，不上传设备资料；
-        /// 结果只回填当前仍在显示的那台恢复设备，猜不出就保持原样。
+        /// 恢复模式：只有本次本机读到了 iBoot，才向服务器查询对应 iOS 版本范围并回填页面。
+        /// 本次读不到 iBoot 时保持未知，不查询、不用历史 iBoot 或服务器数据补全。
         /// </summary>
         private void UpdateRecoveryIosFromIboot(RecoveryDeviceInfo info)
         {
             try
             {
-                _ = IbootMapService.RefreshAsync();   // 确保本地对照表是服务器最新的一份（10 分钟节流）
-
                 var limited = _limitedInfo;
                 if (limited == null) return;
+
+                var iboot = (info.Srtg ?? "").Trim();
+                if (iboot.Length == 0) return;   // 本次读不到 iBoot：保持未知
+
+                // 当前显示的 iBoot 必须仍是本次读到的值，不能用历史缓存顶替。
+                if (!string.Equals(limited.IBootVersion, iboot, StringComparison.OrdinalIgnoreCase)) return;
+
                 if (!string.IsNullOrWhiteSpace(limited.IosVersion) && limited.IosVersion != "—") return;
-
-                var iboot = !string.IsNullOrWhiteSpace(info.Srtg) ? info.Srtg : DeviceIosCache.LookupSrtg(info.Ecid);
-                if (string.IsNullOrWhiteSpace(iboot)) return;
-
-                var local = IbootMapService.LookupLocal(iboot);
-                if (local?.Display is { Length: > 0 } localDisplay)
-                {
-                    ApplyRecoveryIosGuess(limited, localDisplay, "本地对照表");
-                    return;
-                }
 
                 _ = LookupRecoveryIosFromServerAsync(info, limited, iboot);
             }
@@ -2949,22 +3025,122 @@ namespace iMag
             }
         }
 
+        /// <summary>有待执行的原生系统检测时，在恢复/DFU 设备变化处推进检测结果。</summary>
+        private void TryNativeOsCheck(RecoveryDeviceInfo info)
+        {
+            CompleteNativeOsCheck(NativeOsCheckService.TryEvaluate(info));
+        }
+
+        private void CompleteNativeOsCheck(NativeOsCheckResult? result)
+        {
+            if (result == null) return;
+            DiagTracer.Trace("NativeCheck",
+                $"检测完成: {result.Outcome} iOS={result.IosVersion} range={result.IosRange} iBoot={result.IBootVersion}");
+            this.DispatcherQueue.TryEnqueue(() => _ = ShowNativeOsCheckResultAsync(result));
+        }
+
+        private async Task ShowNativeOsCheckResultAsync(NativeOsCheckResult result)
+        {
+            try
+            {
+                var panel = new StackPanel { Spacing = 10 };
+                panel.Children.Add(new TextBlock
+                {
+                    Text = result.Verdict,
+                    FontSize = 18,
+                    FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                    TextWrapping = TextWrapping.Wrap
+                });
+                panel.Children.Add(new TextBlock
+                {
+                    Text = result.Message,
+                    FontSize = 14,
+                    TextWrapping = TextWrapping.Wrap,
+                    IsTextSelectionEnabled = true
+                });
+                if (!string.IsNullOrWhiteSpace(result.Detail))
+                {
+                    panel.Children.Add(new TextBlock
+                    {
+                        Text = result.Detail,
+                        FontSize = 12,
+                        TextWrapping = TextWrapping.Wrap,
+                        Opacity = 0.75
+                    });
+                }
+
+                var meta = new System.Text.StringBuilder();
+                if (!string.IsNullOrWhiteSpace(result.DeviceName))
+                    meta.AppendLine("设备：" + result.DeviceName);
+                meta.AppendLine("正常模式读取的 iOS：" +
+                    (string.IsNullOrWhiteSpace(result.IosVersion) ? "—" : result.IosVersion) +
+                    (string.IsNullOrWhiteSpace(result.IosBuild) ? "" : "（" + result.IosBuild + "）"));
+                if (!string.IsNullOrWhiteSpace(result.IosRange))
+                    meta.AppendLine("iBoot 对应系统范围：" + result.IosRange);
+                meta.AppendLine("恢复模式 iBoot：" +
+                    (result.Outcome == NativeOsCheckOutcome.ImperfectDowngrade
+                        ? "未读取（设备进入 DFU）"
+                        : string.IsNullOrWhiteSpace(result.IBootVersion) ? "—" : result.IBootVersion));
+                panel.Children.Add(new TextBlock
+                {
+                    Text = meta.ToString().TrimEnd(),
+                    FontSize = 12,
+                    TextWrapping = TextWrapping.Wrap,
+                    IsTextSelectionEnabled = true
+                });
+                panel.Children.Add(new TextBlock
+                {
+                    Text = "本结果仅基于正常模式读取的 iOS、本地读取的 iBoot 与服务器联网匹配的范围，不能替代完整验机。",
+                    FontSize = 11,
+                    TextWrapping = TextWrapping.Wrap,
+                    Opacity = 0.65
+                });
+
+                var dialog = new AppDialogContent
+                {
+                    RequestedTheme = Helpers.ThemeHelper.DialogTheme(),
+                    Title = "原生系统检测结果",
+                    Content = panel,
+                    CloseButtonText = "知道了",
+                    XamlRoot = RootGrid.XamlRoot
+                };
+                await dialog.ShowAsync();
+            }
+            catch (Exception ex)
+            {
+                App.Log("显示原生系统检测结果失败（忽略）: " + ex.Message);
+            }
+        }
+
         /// <summary>
-        /// 恢复 / DFU 模式：本地对照表没命中时向服务器 api/iboot.php 反查。
-        /// 只带 iBoot（和机型）做 GET 查询，不上传序列号 / ECID / 机型等设备资料。
+        /// 恢复模式：按本次本机读到的 iBoot 联网查询服务器上的 iOS 版本范围。
+        /// 只有 iBoot 仍有效时才回填页面并结算原生系统检测；请求带 iBoot 和机型，不带序列号 / ECID。
         /// </summary>
         private async Task LookupRecoveryIosFromServerAsync(RecoveryDeviceInfo info, LimitedDeviceInfo limited, string iboot)
         {
             try
             {
                 if (IsRestoring) return;
-                var guess = await IbootMapService.LookupAsync(iboot, info.ProductType ?? info.Product);
-                if (guess == null || string.IsNullOrWhiteSpace(guess.Display)) return;
+                // 只按 iBoot 查询服务器的完整版本范围。
+                // 带 product 时，服务器会优先命中该机型的历史设备上报，把范围收窄成单个版本
+                // （例如 iBoot-1940.10.58 被收窄成只有 7.1，而不是完整范围 7.1-7.1.2）。
+                var guess = await IbootMapService.LookupAsync(iboot, null);
                 this.DispatcherQueue.TryEnqueue(() =>
                 {
                     if (IsRestoring) return;
                     if (!_recoveryMode || !ReferenceEquals(_limitedInfo, limited)) return;
-                    ApplyRecoveryIosGuess(limited, guess.Display!, "服务器反查");
+                    // 异步回来时 iBoot 可能已经读失败/变更，此时不能再用服务器结果补全。
+                    if (string.IsNullOrWhiteSpace(limited.IBootVersion) ||
+                        limited.IBootVersion == "—" ||
+                        !string.Equals(limited.IBootVersion, iboot, StringComparison.OrdinalIgnoreCase))
+                        return;
+
+                    if (guess?.Display is { Length: > 0 } display)
+                        ApplyRecoveryIosGuess(limited, display, "服务器联网匹配");
+
+                    // 联网查询完成（包括失败/无结果）时结算检测；结果范围可供原生系统检测校验。
+                    CompleteNativeOsCheck(
+                        NativeOsCheckService.TryEvaluateWithServerRange(info, iboot, guess));
                 });
             }
             catch (Exception ex)
@@ -3039,13 +3215,14 @@ namespace iMag
         }
 
         /// <summary>退出恢复/DFU 精简模式，恢复常规边栏与导航。</summary>
-        private void ExitRecoveryMode()
+        private void ExitRecoveryMode(bool preserveCurrentPage = false)
         {
             if (!_recoveryMode) return;
+            bool keepCurrentPage = preserveCurrentPage && ShouldKeepCurrentPageOnDeviceModeTransition();
             _recoveryMode = false;
             _recoveryInfo = null;
             _notifiedRecoveryKey = null;   // 退出后再次进入同一台恢复设备要重新通知
-            ExitLimitedMode();
+            ExitLimitedMode(keepCurrentPage);
             // 恢复设备仍在时，切换器里要继续保留它（用户还能再选回来）
             _ = RefreshSidebarDevicesAsync();
         }

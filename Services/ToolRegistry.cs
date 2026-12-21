@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 
 namespace iMag.Services;
@@ -82,6 +82,12 @@ public static class ToolRegistry
             glyph: "\uE777",                                   // UpdateRestore
             description: "把设备重启到恢复模式（不清数据），之后可以重刷固件，或在恢复模式页退出",
             pageType: typeof(iMag.Pages.EnterRecoveryToolPage)),
+        new ToolDef(
+            id: "native-os-check",
+            title: "原生系统检测",
+            glyph: "\uE8FB",                                   // Accept
+            description: "正常模式读取 iOS 版本，再让设备重启进入恢复模式读取本地 iBoot，校验两者是否对应；匹配可能是原生，不匹配则为非原生，直接进入 DFU 可能是不完美降级",
+            pageType: typeof(iMag.Pages.NativeOsCheckPage)),
         new ToolDef(
             id: "firmware",
             title: "固件下载",

@@ -1,0 +1,47 @@
+iMag 1.0.8.9 SHSH 工具整合说明
+================================
+
+1.0.8.5 ~ 1.0.8.8 的改动只涉及恢复 / DFU 全机型识别和页面；1.0.8.9 调整手动型号选择 UI。
+SHSH 获取规则保持不变。
+
+本次在 1.0.8.3 基础上：
+- 移除 64 位 SHSH 的 tsschecker 兜底代码、Tools\tsschecker\tsschecker.exe 及打包内容。
+- 爱思没有含 generator 的 64 位记录时直接结束，不再从其它来源请求。
+  结果只显示爱思保存数量、不含 generator 跳过数量和失败次数。
+
+64 位规则（A7~A11，最高 iPhone 8 / iPhone X 一代）
+- 只从爱思获取原始 SHSH，不修补、不补全。
+- 只保留顶层含非空 generator 的记录；不含 generator 的记录跳过并计数。
+  例如 iPhone9,2 的 12.4.1（16G102）因不含 generator 被跳过。
+- 原始文件保存到 <下载位置>\i4tools\，文件名 {ECID}_{型号}_{版本}-{build}.shsh。
+- A12 及以上不开放；连接 A12+ 设备时页面显示“最高支持 A11”，仍可手动输入其它受支持设备的 ECID。
+- 手动型号选择改为两步：先选 iPhone / iPad / iPod touch，再选该类下按标识符排序的型号；
+  型号列表同时包含 32 位补全机型和 A7~A11 64 位机型，选完型号后再判断走 32 位还是 64 位。
+  iPhone1,1 / iPhone1,2、iPod1,1 / iPod1,2 / iPod2,1 和 A12+ 不在选项中。
+
+32 位及其它保持不变
+- 32 位：Cydia 优先、i4tools 兜底、本地补全；iOS 7+ 只输出 APTicket 和 LLB；
+  iOS 6 及以下按原方法补全；iPhone4,2 4.2.1 的修正保留。
+- 四款特殊 32 位仍排除：iPhone1,1 / iPod1,1 没有 SHSH 验证机制；
+  iPhone1,2 / iPod2,1 无需 SHSH 即可刷机。
+- 手动 ECID 输入在连接任何设备时都可用；下载位置必须由用户选择。
+- 旧的“修补爱思 SHSH”入口保持移除。
+- 版本：Package.appxmanifest 1.0.8.9；本轮按用户要求只改源码，由用户自行编译运行。
+
+验证记录
+- iPhone9,2，ECID 6845181442909478（0x1851A80053E526）：i4tools 5 条；
+  12.4.1 无 generator 跳过；保存 13.0、15.1、15.8.3、15.8.4 共 4 个；未调用 tsschecker。
+- iPhone9,2，ECID 1234567890123456：i4tools 0 条；直接返回 0 个、0 失败，
+  没有 tsschecker 提示或调用。
+- iPhone9,1，ECID 8523655476159270（0x1E483830D82326）：i4tools 7 条全部保存；
+  12.1.2（16C104）的 generator = 0x137c2e264465dce7，ApImg4Ticket 与用户提供文件一致。
+- iPhone6,2（iPhone 5s），ECID 6649878180304（0x60C4BA071D0）：i4tools 2 条，
+  保存 12.0（16A366）、12.5.7（16H81）共 2 个；12.0 的 generator = 0x13e01d7560ede856
+  与用户提供的文件一致。
+- A11 iPhone10,6 通过型号检查；A12 iPhone11,2 被拒绝；
+  连接 A15 iPhone14,4 时页面显示 A12+ 限制，手动入口仍可用。
+
+构建注意
+- 打包内容中已经没有 tsschecker，也没有旧的带逗号 manifest 文件名。
+- 其他机器如遇到 WindowsAppSDK 1.5 的 MSB4186 / System.String.Copy，可运行
+  msix/Fix-WindowsAppSDK-1.5-MSIX.ps1 修复用户级 NuGet 缓存。

@@ -66,7 +66,7 @@ public sealed partial class LimitedModePage : Page
         UdidText.Text = Dash(_info.Udid);
 
         // 各模式显示不同的信息组合与顺序：
-        // 恢复：设备型号 / 产品类型 / 序列号 / ECID / iBoot 版本；
+        // 恢复：设备型号 / 产品类型 / iOS 版本 / 序列号 / ECID / iBoot 版本；
         // DFU：设备型号 / 产品类型 / ECID；pwned DFU 再加一行 Pwned（与型号同风格，方法名小写）；
         // 未信任：设备型号 / iOS 版本 / ECID / UDID。
         if (isDfu)
@@ -84,7 +84,7 @@ public sealed partial class LimitedModePage : Page
             }
         }
         else if (isRecovery)
-            ShowInfoRows(ModelRow, ProductTypeRow, IdentRow, EcidRow, IBootRow);
+            ShowInfoRows(ModelRow, ProductTypeRow, IosRow, IdentRow, EcidRow, IBootRow);
         else
             ShowInfoRows(ModelRow, IosRow, EcidRow, IdentRow);
 
@@ -167,13 +167,12 @@ public sealed partial class LimitedModePage : Page
         catch { }
     }
 
-    /// <summary>异步补到 iOS 版本后由 MainWindow 调用刷新显示。</summary>
+    /// <summary>异步补到或清空 iOS 版本后由 MainWindow 调用刷新显示。</summary>
     public void UpdateIosVersion(string? version)
     {
         try
         {
-            if (string.IsNullOrWhiteSpace(version)) return;
-            IosText.Text = version;
+            IosText.Text = string.IsNullOrWhiteSpace(version) ? "—" : version;
         }
         catch { }
     }

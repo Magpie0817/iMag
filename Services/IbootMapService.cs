@@ -38,18 +38,27 @@ public sealed class IbootGuess
     }
 }
 
+public enum IbootIosCheckOutcome
+{
+    Match,
+    Mismatch,
+    Unknown
+}
+
+/// <summary>正常模式 iOS 版本与恢复模式 iBoot 的静态对照结果。</summary>
+public sealed class IbootIosCheckResult
+{
+    public IbootIosCheckOutcome Outcome { get; init; }
+    public string Detail { get; init; } = "";
+}
+
 /// <summary>
-/// iBoot → iOS 版本 对照表。
+/// iBoot → iOS 版本范围：以服务器 api/iboot.php 为准（只带 iBoot 和机型，不带序列号 / ECID）。
 ///
-/// 三块数据：
-///   · 静态对照表：服务器 dl/iboot_map.json（theapplewiki《IBoot (Bootloader)》整理，
-///     正经/测试版都有）。客户端启动时拉一份缓存在本地（LocalFolder\iboot_map.json），
-///     恢复 / DFU 模式反查优先用它，离线也能用；
-///   · 上报：正常模式每次连上设备，把「机型 / iOS / Build / iBoot」记到服务器（api/iboot.php）；
-///     单台机器的数据没意义，但所有用户汇总起来能补静态表没覆盖到的情况；
-///   · 反查兜底：静态表没命中时，再问服务器 api/iboot.php（指定机型的上报 → 全机型上报）。
-///
-/// 上报 / 下载都是尽力而为：未配置服务器、离线、接口报错都静默跳过，绝不影响连接主流程。
+/// 恢复模式显示和原生系统检测都只在本次本地读到 iBoot 后联网查询对应范围；
+/// 查不到、网络失败、数据过于发散都保持未知，不用本地历史数据或服务器结果补全缺失的 iBoot。
+/// 正常模式每次连上设备时把「机型 / iOS / Build / iBoot」上报到服务器，供反查汇总。
+/// 上报 / 查询都是尽力而为：未配置服务器、离线、接口报错都静默跳过，绝不影响连接主流程。
 /// </summary>
 public static class IbootMapService
 {
@@ -238,6 +247,73 @@ public static class IbootMapService
         return guess;
     }
 
+    /// <summary>
+    /// 校验正常模式读到的 iOS 版本与恢复模式读到的 iBoot 是否对应。
+    /// 只使用已加载的 iBoot→iOS 对照表，不在这里联网；对照表未收录或只有 beta 条目时返回 Unknown，
+    /// 不把它误判成“非原生”。
+    /// </summary>
+    public static IbootIosCheckResult CheckIosVersion(string? iboot, string? iosVersion)
+    {
+        var normalized = NormalizeIboot(iboot);
+        if (normalized.Length == 0)
+            return new IbootIosCheckResult { Outcome = IbootIosCheckOutcome.Unknown, Detail = "iBoot 版本无法识别" };
+
+        var ios = (iosVersion ?? "").Trim();
+        if (ios.Length == 0)
+            return new IbootIosCheckResult { Outcome = IbootIosCheckOutcome.Unknown, Detail = "正常模式没有读到 iOS 版本" };
+
+        LoadCache();
+        string[]? versions;
+        string[]? pre;
+        lock (TableGate)
+        {
+            _table.TryGetValue(normalized, out versions);
+            _tablePre.TryGetValue(normalized, out pre);
+        }
+
+        if (versions is { Length: > 0 })
+        {
+            bool match = versions.Any(v => string.Equals((v ?? "").Trim(), ios, StringComparison.OrdinalIgnoreCase));
+            if (match)
+                return new IbootIosCheckResult
+                {
+                    Outcome = IbootIosCheckOutcome.Match,
+                    Detail = "对照表匹配"
+                };
+
+            var expected = string.Join(" / ", versions.Take(8));
+            if (versions.Length > 8) expected += " ...";
+            return new IbootIosCheckResult
+            {
+                Outcome = IbootIosCheckOutcome.Mismatch,
+                Detail = "对照表记录该 iBoot 对应：" + expected
+            };
+        }
+
+        if (pre is { Length: > 0 })
+        {
+            // 测试版条目通常不是正常模式 ProductVersion 的形式（如 "17.0 beta 2"），
+            // 无法仅凭正式版本号精确判定，宁可保持 Unknown。
+            if (pre.Any(v => string.Equals((v ?? "").Trim(), ios, StringComparison.OrdinalIgnoreCase)))
+                return new IbootIosCheckResult
+                {
+                    Outcome = IbootIosCheckOutcome.Match,
+                    Detail = "对照表匹配（测试版条目）"
+                };
+            return new IbootIosCheckResult
+            {
+                Outcome = IbootIosCheckOutcome.Unknown,
+                Detail = "该 iBoot 只出现在测试版对照表中，无法与正常 iOS 版本精确比对"
+            };
+        }
+
+        return new IbootIosCheckResult
+        {
+            Outcome = IbootIosCheckOutcome.Unknown,
+            Detail = "当前 iBoot 对照表未收录该 iBoot"
+        };
+    }
+
     /// <summary>iOS 版本号比较：先比点分数字前缀（17.0 beta 2 按 17.0 比），再按字符串兜底。</summary>
     private static int CompareIos(string a, string b)
     {
@@ -384,6 +460,27 @@ public static class IbootMapService
             DiagTracer.Trace("Iboot", "反查失败（忽略）: " + ex.Message);
             return null;
         }
+    }
+
+    /// <summary>
+    /// 用服务器返回的 iBoot→iOS 范围校验正常模式的 iOS 版本。
+    /// 返回 null 表示服务器结果不足以比对（没查到、范围过大或缺起止版本），不能当作“不匹配”。
+    /// </summary>
+    public static bool? IsIosInGuessRange(IbootGuess? guess, string? iosVersion)
+    {
+        if (guess == null || !guess.Found) return null;
+        var ios = (iosVersion ?? "").Trim();
+        if (ios.Length == 0) return null;
+
+        if (!string.IsNullOrWhiteSpace(guess.Exact))
+            return CompareIos(ios, guess.Exact) == 0;
+
+        if (guess.Count > 12 ||
+            string.IsNullOrWhiteSpace(guess.Min) ||
+            string.IsNullOrWhiteSpace(guess.Max))
+            return null;
+
+        return CompareIos(ios, guess.Min) >= 0 && CompareIos(ios, guess.Max) <= 0;
     }
 
     private static string? Str(JsonElement el, string name)
