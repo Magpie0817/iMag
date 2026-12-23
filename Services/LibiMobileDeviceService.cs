@@ -230,7 +230,15 @@ public class LibiMobileDeviceService : IDeviceService
                 var ucid = all.L("UniqueChipID");
                 d.EcidDecimal = ucid;
                 d.Ecid = ucid.HasValue ? "0x" + ucid.Value.ToString("X") : null;
-                d.DeviceColor  = FormatColor(all.S("DeviceColor"));
+                // 颜色：按代际决定读正面（DeviceColor）还是背面（DeviceEnclosureColor）。
+                // DeviceEnclosureColor 属于私有键，ReadAllDict() 不保证会带出来，需要单独取。
+                var colorGroup = DeviceColorRules.Classify(d.ProductType);
+                var enclosureColorRaw = DeviceColorRules.NeedsEnclosureColor(colorGroup)
+                    ? ReadStringValue(client, "DeviceEnclosureColor")
+                    : null;
+                d.DeviceColor = FormatColor(
+                    colorGroup, d.ProductType, d.ModelNumber,
+                    all.S("DeviceColor"), enclosureColorRaw);
                 d.HardwareModel = all.S("HardwareModel");
                 d.Udid = all.S("UniqueDeviceID") ?? udid;
 
@@ -488,6 +496,34 @@ public class LibiMobileDeviceService : IDeviceService
             uint len = 0;
             plist.plist_to_xml(value, out string xml, ref len);
             return PlistXml.ParseDict(xml);
+        }
+    }
+
+    /// <summary>
+    /// 单独读取一个 lockdown 键并转成字符串。
+    /// DeviceEnclosureColor 不在 ReadAllDict 的常规输出里，需要按 key 再取一次。
+    /// 读取失败（老系统没有这个键、设备未信任等）返回 null，由颜色规则回退到正面颜色。
+    /// </summary>
+    private static string? ReadStringValue(LockdownClientHandle client, string key)
+    {
+        try
+        {
+            var lockdown = iMobileDevice.LibiMobileDevice.Instance.Lockdown;
+            if (lockdown.lockdownd_get_value(client, null, key, out PlistHandle value) != LockdownError.Success
+                || value == null)
+                return null;
+            using (value)
+            {
+                var plist = iMobileDevice.LibiMobileDevice.Instance.Plist;
+                uint len = 0;
+                plist.plist_to_xml(value, out string xml, ref len);
+                return PlistXml.ParseString(xml);
+            }
+        }
+        catch (Exception ex)
+        {
+            App.Log($"读取 {key} 失败（忽略）: {ex.Message}");
+            return null;
         }
     }
 
@@ -1469,14 +1505,23 @@ public class LibiMobileDeviceService : IDeviceService
         return raw.Equals("Activated", StringComparison.OrdinalIgnoreCase) ? "已激活" : raw;
     }
 
-    // lockdown 的 DeviceColor 多为十六进制（#3b3b3c），少数机型给数字档位或英文名，
-    // 统一交给 DeviceColorMap 换算成中文，界面上不会出现颜色代码。
-    private static string? FormatColor(string? raw)
+    // lockdown 的颜色可能是正面（DeviceColor）或背面（DeviceEnclosureColor），
+    // 原始值又随代际使用数字档位 / 十六进制 / 英文名；统一交给 DeviceColorRules
+    // 按机型选源并换算成中文，界面上不会出现颜色代码。
+    private static string? FormatColor(
+        DeviceColorReadGroup group,
+        string? productType,
+        string? modelNumber,
+        string? frontRaw,
+        string? enclosureRaw)
     {
-        var resolved = DeviceColorMap.Resolve(raw);
+        var resolved = DeviceColorRules.Resolve(group, productType, modelNumber, frontRaw, enclosureRaw);
         // 原始值进诊断流：不同世代 lockdown 的颜色写法差别很大，
-        // 判错时能直接看到究竟是数字档位、英文名还是一串 hex。
-        DiagTracer.Trace("Color", $"DeviceColor {raw ?? "(空)"} → {resolved ?? "(空)"}");
+        // 判错时能直接看到机型、读取来源和两边原始值。
+        DiagTracer.Trace("Color",
+            $"{group} {productType ?? "(无型号)"} " +
+            $"DeviceColor={frontRaw ?? "(空)"} " +
+            $"DeviceEnclosureColor={enclosureRaw ?? "(空)"} → {resolved ?? "(空)"}");
         return resolved;
     }
 

@@ -12,6 +12,10 @@ namespace iMag.Services;
 ///
 /// 十六进制先查已知表；查不到时按 RGB 距离找最接近的颜色名，
 /// 保证任何取值都能落成中文，不会再把十六进制代码漏到界面上。
+///
+/// 机型相关的数字档位（同一数字在不同代际代表不同颜色）由
+/// <see cref="DeviceColorTable"/> / <see cref="DeviceColorRules"/> 处理；
+/// 这里的数字映射只作为最后的兜底。
 /// </summary>
 public static class DeviceColorMap
 {
@@ -55,11 +59,18 @@ public static class DeviceColorMap
         ["#2e3641"] = "深空灰",
         ["#4e5851"] = "深空灰",
         ["#4d4d4d"] = "深空灰",
+        ["#99989b"] = "深空灰",   // iPhone 5s / iPad Air / mini 2 背面
+        ["#b4b5b9"] = "深空灰",   // iPad Air 2 / iPad Pro 系列背面
+        ["#b9b7ba"] = "深空灰",   // iPhone 6s 深空灰背面
+        ["#aeb1b8"] = "深空灰",   // iPhone SE（第 1 代）/ 6s 深空灰背面
 
         // 银 / 白 / 灰
         ["#b4b2b3"] = "银色",
+        ["#dcdede"] = "银色",     // iPhone SE（第 1 代）银色背面
         ["#d6d3d8"] = "银色",
         ["#d7d4d6"] = "银色",
+        ["#d7d9d8"] = "银色",     // iPhone 5s / iPad Air 系列银色背面
+        ["#dadcdb"] = "银色",     // iPhone 6s / iPad Pro 银色背面
         ["#d9d9d9"] = "银色",   // iPhone SE（第 1 代）/ 6s 银色：纯灰阶，不带一点蓝
         ["#dcdcdc"] = "银色",
         ["#e2e3e4"] = "银色",
@@ -69,6 +80,7 @@ public static class DeviceColorMap
         ["#e5e5ea"] = "银色",
         ["#ffffff"] = "白色",
         ["#f9f6ef"] = "白色",   // iPhone 11 白色
+        ["#f5f4f7"] = "白色",     // iPhone 5c 白色背面
         ["#f5f5f0"] = "星光色",
         ["#f2f2f0"] = "星光色",
         ["#a8a8a8"] = "灰色",
@@ -77,8 +89,15 @@ public static class DeviceColorMap
         ["#f9e5c9"] = "金色",
         ["#fad7bd"] = "金色",
         ["#fae7cf"] = "金色",
+        ["#d4c5b3"] = "金色",     // iPhone 5s 金色背面
+        ["#e1ccb5"] = "金色",     // iPhone 6 / iPad Air 2 等金色背面
+        ["#e1ccb7"] = "金色",     // iPhone 6s 金色背面
+        ["#d6c8b9"] = "金色",     // iPhone SE（第 1 代）金色背面
         ["#f7cfc1"] = "玫瑰金",
+        ["#e4c1b9"] = "玫瑰金",   // iPhone 6s 玫瑰金背面
+        ["#e5bdb5"] = "玫瑰金",   // iPhone SE（第 1 代）玫瑰金背面
         ["#fdd5d8"] = "粉色",
+        ["#fe767a"] = "粉色",     // iPhone 5c 粉色背面
 
         // 红 / 橙 / 黄
         ["#a50011"] = "红色",
@@ -86,6 +105,7 @@ public static class DeviceColorMap
         ["#b3122b"] = "红色",
         ["#d70015"] = "红色",
         ["#f19a38"] = "橙色",
+        ["#faf189"] = "黄色",     // iPhone 5c 黄色背面
         ["#f7e04a"] = "黄色",
         ["#fee3b2"] = "黄色",
 
@@ -95,7 +115,9 @@ public static class DeviceColorMap
         ["#576856"] = "绿色",
         ["#a8d8b9"] = "绿色",
         ["#d4e4c1"] = "绿色",
+        ["#a1e877"] = "绿色",     // iPhone 5c 绿色背面
         ["#276787"] = "蓝色",
+        ["#46abe0"] = "蓝色",     // iPhone 5c 蓝色背面
         ["#1e3a5f"] = "深蓝色",
         ["#2f4f6f"] = "深蓝色",
         ["#a7c1d9"] = "远峰蓝",
@@ -135,6 +157,63 @@ public static class DeviceColorMap
         ["pacific blue"] = "深蓝色",
         ["purple"] = "紫色",
         ["coral"] = "珊瑚色",
+        // 带连字符的写法（i4Tools / 部分系统版本）
+        ["space-gray"] = "深空灰",
+        ["space-grey"] = "深空灰",
+        ["rose-gold"] = "玫瑰金",
+        ["midnight-green"] = "午夜绿",
+        ["sierra-blue"] = "远峰蓝",
+        ["alpine-green"] = "苍岭绿",
+        ["pacific-blue"] = "深蓝色",
+        ["product red"] = "红色",
+        ["product-red"] = "红色",
+        ["slate"] = "黑色",
+        ["sparrow"] = "深空灰",
+        ["jet black"] = "亮黑色",
+        ["jet-black"] = "亮黑色",
+        ["matte black"] = "黑色",
+        ["matte-black"] = "黑色",
+        // 较新机型 / iPad 的官方配色
+        ["space black"] = "深空黑色",
+        ["space-black"] = "深空黑色",
+        ["black titanium"] = "黑色钛金属",
+        ["black-titanium"] = "黑色钛金属",
+        ["white titanium"] = "白色钛金属",
+        ["white-titanium"] = "白色钛金属",
+        ["blue titanium"] = "蓝色钛金属",
+        ["blue-titanium"] = "蓝色钛金属",
+        ["natural titanium"] = "原色钛金属",
+        ["natural-titanium"] = "原色钛金属",
+        ["desert titanium"] = "沙漠色钛金属",
+        ["desert-titanium"] = "沙漠色钛金属",
+        ["deep purple"] = "暗紫色",
+        ["deep-purple"] = "暗紫色",
+        ["burgundy"] = "勃艮第酒红色",
+        ["glacier"] = "冰川蓝色",
+        ["glacier blue"] = "冰川蓝色",
+        ["glacier-blue"] = "冰川蓝色",
+        ["night sky"] = "夜空色",
+        ["night-sky"] = "夜空色",
+        ["star white"] = "星光白色",
+        ["star-white"] = "星光白色",
+        ["cosmic orange"] = "星宇橙色",
+        ["cosmic-orange"] = "星宇橙色",
+        ["deep blue"] = "深蓝色",
+        ["deep-blue"] = "深蓝色",
+        ["mist blue"] = "青雾蓝色",
+        ["mist-blue"] = "青雾蓝色",
+        ["lavender"] = "薰衣草紫色",
+        ["sage"] = "鼠尾草绿色",
+        ["cloud white"] = "云白色",
+        ["cloud-white"] = "云白色",
+        ["soft pink"] = "浅粉红",
+        ["soft-pink"] = "浅粉红",
+        ["light gold"] = "浅金色",
+        ["light-gold"] = "浅金色",
+        ["ultramarine"] = "群青色",
+        ["teal"] = "深青色",
+        ["sky blue"] = "天蓝色",
+        ["sky-blue"] = "天蓝色",
     };
 
     /// <summary>数字档位（早期 lockdown 的写法）。</summary>
@@ -145,8 +224,19 @@ public static class DeviceColorMap
         ["9"] = "绿色", ["10"] = "紫色", ["11"] = "黄色", ["12"] = "橙色",
     };
 
-    /// <summary>把 lockdown 的原始取值换算成中文颜色名；无法识别时返回原值。</summary>
+    /// <summary>把 lockdown 的原始取值换算成中文颜色名。</summary>
     public static string? Resolve(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return null;
+        var text = raw.Trim();
+        return ResolveKnown(text) ?? text;
+    }
+
+    /// <summary>
+    /// 与 <see cref="Resolve"/> 相同，但只接受已知颜色；无法识别时返回 null。
+    /// 供 <see cref="DeviceColorRules"/> 判断“背面是否真的读到了颜色”后再回退正面。
+    /// </summary>
+    public static string? ResolveKnown(string? raw)
     {
         if (string.IsNullOrWhiteSpace(raw)) return null;
         var text = raw.Trim();
@@ -161,7 +251,7 @@ public static class DeviceColorMap
             if (KnownHex.TryGetValue("#" + hex, out var byHex)) return byHex;
             if (TryParseHex("#" + hex, out int r, out int g, out int b)) return Nearest(r, g, b);
         }
-        return text;
+        return null;
     }
 
     private static bool IsHex(string text)
